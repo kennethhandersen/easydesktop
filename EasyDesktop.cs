@@ -26,14 +26,14 @@ using Microsoft.Win32;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
-[assembly: AssemblyVersion("1.6.0.0")]
-[assembly: AssemblyFileVersion("1.6.0.0")]
+[assembly: AssemblyVersion("1.6.1.0")]
+[assembly: AssemblyFileVersion("1.6.1.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.6.0";
+        public const string Version = "1.6.1";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -1133,7 +1133,8 @@ namespace EasyDesktop
 
         public int NeededHeight { get { int rows, used; Slot(-1, out rows, out used); return Gap + rows * (H + Gap); } }
 
-        int Span(int i) { return i < Items.Count && Items[i].IsNews ? Math.Min(2, Columns) : 1; }
+        // Nyheder og grupper med mere end 8 ikoner fylder to pladser
+        int Span(int i) { return i < Items.Count && (Items[i].IsNews || Items[i].Children.Count > 8) ? Math.Min(2, Columns) : 1; }
 
         // Pladsen til felt i (X = kolonne, Y = række), og hvor mange rækker og kolonner der bruges i alt
         Point Slot(int i, out int rows, out int used)
@@ -1347,16 +1348,19 @@ namespace EasyDesktop
             foreach (var s in Items.Where(i => i.IsNews)) Feed.Fetch(s, this, Invalidate);
         }
 
-        // Et gruppefelt viser op til fire små ikoner, to og to
+        // Et gruppefelt viser alle sine ikoner i to rækker
         static void MiniIcons(Graphics g, Shortcut s, Rectangle r)
         {
-            int gap = Ui.U(10), m = (r.Height - gap) / 2;
-            for (int i = 0; i < Math.Min(s.Children.Count, 4); i++)
+            int n = Math.Min(s.Children.Count, Shortcut.MaxChildren);
+            if (n == 0) return;
+            int cols = n <= 4 ? Math.Min(n, 2) : (n + 1) / 2, rows = (n + cols - 1) / cols, gap = Ui.U(n <= 4 ? 10 : 7);
+            int m = Math.Min((r.Height - gap) / 2, (r.Width - Ui.U(16) - (cols - 1) * gap) / cols);
+            int top = r.Y + (r.Height - rows * m - (rows - 1) * gap) / 2;
+            for (int i = 0; i < n; i++)
             {
-                bool alone = i % 2 == 0 && i == s.Children.Count - 1;     // det sidste af et ulige antal står i midten
-                int x = r.X + r.Width / 2 + (alone ? -m / 2 : i % 2 == 0 ? -m - gap / 2 : gap / 2);
-                int y = s.Children.Count <= 2 ? r.Y + (r.Height - m) / 2 : r.Y + i / 2 * (m + gap);
-                if (s.Children[i].Icon != null) g.DrawImage(s.Children[i].Icon, new Rectangle(x, y, m, m));
+                int inRow = Math.Min(cols, n - i / cols * cols), wide = inRow * m + (inRow - 1) * gap;    // den sidste række står i midten
+                if (s.Children[i].Icon != null)
+                    g.DrawImage(s.Children[i].Icon, new Rectangle(r.X + (r.Width - wide) / 2 + i % cols * (m + gap), top + i / cols * (m + gap), m, m));
             }
         }
 
