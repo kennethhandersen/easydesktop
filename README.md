@@ -25,6 +25,7 @@ Et andet ikon vælges med **Ret** og **Vælg ikon**. Man kan også lægge en fil
 
 - **Ctrl+Shift+T** åbner Tilpas. Tilføj, ret, fjern eller træk felterne rundt. Filer og genveje kan også trækkes ind.
 - **Gem og lås** gemmer. **Fortryd alt** går tilbage til det sidst gemte.
+- **Tilføj** og **Saml op til 4 i ét felt** lægger genveje sammen, for eksempel under "Nyheder". Et klik på feltet viser dem i fuld størrelse. **Fjern** deler feltet op igen.
 - **Baggrund** vælger et eller flere billeder. Er der flere, begyndes der altid med det første efter filnavn, og derefter skiftes der, hver gang klokken er hel. Felterne står i bunden, når der er et billede. Private billeder skal ikke i repoet, hvis det er offentligt.
 - **Hent en kopi** viser tidligere udgaver. Der gemmes en kopi, hver gang genvejene er ændret (de 30 nyeste).
 - **Ctrl+Shift+Q** lukker programmet.
