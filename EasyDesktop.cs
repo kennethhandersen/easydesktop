@@ -25,14 +25,14 @@ using Microsoft.Win32;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
-[assembly: AssemblyVersion("1.2.2.0")]
-[assembly: AssemblyFileVersion("1.2.2.0")]
+[assembly: AssemblyVersion("1.2.3.0")]
+[assembly: AssemblyFileVersion("1.2.3.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.2.2";
+        public const string Version = "1.2.3";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -835,8 +835,14 @@ namespace EasyDesktop
                 for (int i = 3; i < bits.Length && !alpha; i += 4) alpha = bits[i] != 0;
                 if (!alpha) for (int i = 3; i < bits.Length; i += 4) bits[i] = 255;
 
-                var bmp = new Bitmap(w, ht, PixelFormat.Format32bppPArgb);
-                var d = bmp.LockBits(new Rectangle(0, 0, w, ht), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
+                // Windows leverer farverne enten ganget med gennemsigtigheden eller ej. Er en farve
+                // større end gennemsigtigheden, er de ikke ganget; ellers bliver kanterne takkede.
+                var format = PixelFormat.Format32bppPArgb;
+                for (int i = 0; i < bits.Length; i += 4)
+                    if (bits[i] > bits[i + 3] || bits[i + 1] > bits[i + 3] || bits[i + 2] > bits[i + 3]) { format = PixelFormat.Format32bppArgb; break; }
+
+                var bmp = new Bitmap(w, ht, format);
+                var d = bmp.LockBits(new Rectangle(0, 0, w, ht), ImageLockMode.WriteOnly, format);
                 for (int y = 0; y < ht; y++) Marshal.Copy(bits, y * w * 4, new IntPtr(d.Scan0.ToInt64() + y * d.Stride), w * 4);
                 bmp.UnlockBits(d);
                 return bmp;
@@ -953,7 +959,7 @@ namespace EasyDesktop
             int cols = Columns, used = Math.Min(cols, Math.Max(1, Count));
             int left = (Width - used * (W + Gap) + Gap) / 2;
             // Med et billede bagved står felterne i bunden, så ansigter ikke bliver dækket
-            int down = Ui.HasBack && !Editing ? Math.Max(0, Height - NeededHeight) : 0;
+            int down = Ui.HasBack ? Math.Max(0, Height - NeededHeight) : 0;
             return new Rectangle(left + i % cols * (W + Gap), down + Gap + i / cols * (H + Gap), W, H);
         }
 
