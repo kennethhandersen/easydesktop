@@ -25,14 +25,14 @@ using Microsoft.Win32;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.3.0";
+        public const string Version = "1.4.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -82,7 +82,8 @@ namespace EasyDesktop
         public string NewIcon;  // ikon valgt i Tilpas, men ikke gemt endnu; "" = tilbage til det almindelige
         public DateTime Opened;
         public readonly List<Shortcut> Children = new List<Shortcut>();     // kun i en gruppe
-        public const int MaxChildren = 4;
+        public const int MaxChildren = 20;    // 2 rækker med 10
+        public const int Large = 4;           // op til så mange vises store midt på skærmen; flere vises i bunden
         public bool IsGroup { get { return Kind == "gruppe"; } }
 
         // Alle genveje, også dem der ligger i grupper
@@ -1000,9 +1001,21 @@ namespace EasyDesktop
         Rectangle EditBtn(Rectangle r) { return new Rectangle(r.X + Ui.U(10), r.Bottom - Ui.U(50), r.Width / 2 - Ui.U(14), Ui.U(40)); }
         Rectangle RemoveBtn(Rectangle r) { return new Rectangle(r.X + r.Width / 2 + Ui.U(4), r.Bottom - Ui.U(50), r.Width / 2 - Ui.U(14), Ui.U(40)); }
 
-        // Den åbne gruppe ligger midt i det, der kan ses af tavlen
+        // Mange favoritter foldes ud i bunden under billedet: op til 10 på hver række
+        bool Strip { get { return group.Children.Count > Shortcut.Large; } }
+        int StripGap { get { return Ui.U(8); } }
+        int StripHead { get { return Ui.U(48); } }
+        int StripH { get { return Ui.U(96); } }
+        int StripCols { get { return Math.Max(1, Math.Min(10, (Width - StripGap) / (Ui.U(120) + StripGap))); } }
+
+        // Den åbne gruppe ligger i det, der kan ses af tavlen
         Rectangle GroupBox()
         {
+            if (Strip)
+            {
+                int n = (group.Children.Count + StripCols - 1) / StripCols, high = StripHead + n * (StripH + StripGap);
+                return new Rectangle(0, -Top + Math.Max(0, Parent.ClientSize.Height - high), Width, high);
+            }
             int cols = Math.Max(1, Math.Min(group.Children.Count, Columns)), rows = (group.Children.Count + cols - 1) / cols;
             int w = cols * (W + Gap) + Gap, h = rows * (H + Gap) + Gap + 2 * Ui.U(60), view = Parent.ClientSize.Height;
             return new Rectangle((Width - w) / 2, -Top + Math.Max(0, (view - h) / 2), w, h);
@@ -1011,6 +1024,12 @@ namespace EasyDesktop
         Rectangle GroupCell(int i)
         {
             var b = GroupBox();
+            if (Strip)
+            {
+                int n = StripCols, cw = Math.Min(Ui.U(200), (Width - StripGap) / n - StripGap);
+                int x = (Width - n * (cw + StripGap) + StripGap) / 2;
+                return new Rectangle(x + i % n * (cw + StripGap), b.Y + StripHead + i / n * (StripH + StripGap), cw, StripH);
+            }
             int cols = Math.Max(1, Math.Min(group.Children.Count, Columns));
             return new Rectangle(b.X + Gap + i % cols * (W + Gap), b.Y + Ui.U(60) + i / cols * (H + Gap), W, H);
         }
@@ -1018,6 +1037,7 @@ namespace EasyDesktop
         Rectangle CloseBtn()
         {
             var b = GroupBox();
+            if (Strip) return new Rectangle(b.Right - Ui.U(150) - StripGap, b.Y + Ui.U(4), Ui.U(150), StripHead - Ui.U(8));
             return new Rectangle(b.X + (b.Width - Ui.U(170)) / 2, b.Bottom - Ui.U(66), Ui.U(170), Ui.U(50));
         }
 
@@ -1074,21 +1094,44 @@ namespace EasyDesktop
 
         void PaintGroup(Graphics g)
         {
-            using (var b = new SolidBrush(Color.FromArgb(150, 0, 0, 0))) g.FillRectangle(b, ClientRectangle);
             var r = GroupBox();
+            if (Strip)
+            {
+                using (var b = new SolidBrush(Ui.Bg)) g.FillRectangle(b, r);
+                Label(g, group.Name, new Rectangle(r.X, r.Y, r.Width, StripHead), Ui.Txt, 17f, FontStyle.Bold);
+                for (int i = 0; i < group.Children.Count; i++) SmallTile(g, group.Children[i], GroupCell(i), i == over);
+                PaintClose(g);
+                return;
+            }
+            using (var b = new SolidBrush(Color.FromArgb(150, 0, 0, 0))) g.FillRectangle(b, ClientRectangle);
             Ui.Box(g, r, 22, Ui.Bg, Ui.Border, 1);
             Label(g, group.Name, new Rectangle(r.X, r.Y, r.Width, Ui.U(60)), Ui.Txt, 20f, FontStyle.Bold);
             for (int i = 0; i < group.Children.Count; i++) Tile(g, group.Children[i], GroupCell(i), i == over);
+            PaintClose(g);
+        }
+
+        void PaintClose(Graphics g)
+        {
             var c = CloseBtn();
             Ui.Box(g, c, 10, Ui.Card, over == group.Children.Count ? Ui.Accent : Ui.Border, over == group.Children.Count ? 3 : 1);
             Label(g, "Tilbage", c, Ui.Txt, 14f, FontStyle.Regular);
+        }
+
+        static void SmallTile(Graphics g, Shortcut s, Rectangle r, bool hot)
+        {
+            bool opening = IsOpening(s);
+            Ui.Box(g, r, 12, hot ? Ui.Hover : Ui.Card, hot || opening ? Ui.Accent : Ui.Border, hot || opening ? 3 : 1);
+            int m = Ui.U(48);
+            if (s.Icon != null) g.DrawImage(s.Icon, new Rectangle(r.X + (r.Width - m) / 2, r.Y + Ui.U(9), m, m));
+            Label(g, opening ? "Åbner…" : s.Name, new Rectangle(r.X + Ui.U(4), r.Y + Ui.U(60), r.Width - Ui.U(8), r.Height - Ui.U(63)),
+                opening ? Ui.Accent : Ui.Txt, 12.5f, FontStyle.Bold);
         }
 
         // Et gruppefelt viser op til fire små ikoner, to og to
         static void MiniIcons(Graphics g, Shortcut s, Rectangle r)
         {
             int gap = Ui.U(10), m = (r.Height - gap) / 2;
-            for (int i = 0; i < Math.Min(s.Children.Count, Shortcut.MaxChildren); i++)
+            for (int i = 0; i < Math.Min(s.Children.Count, 4); i++)
             {
                 bool alone = i % 2 == 0 && i == s.Children.Count - 1;     // det sidste af et ulige antal står i midten
                 int x = r.X + r.Width / 2 + (alone ? -m / 2 : i % 2 == 0 ? -m - gap / 2 : gap / 2);
@@ -1494,7 +1537,7 @@ namespace EasyDesktop
         {
             string what;
             using (var d = new ChoiceDialog("Tilføj genvej", "Hvad vil du tilføje?",
-                new[] { "Program", "Hjemmeside", "Mappe", "Fil", "Saml op til 4 i ét felt" }, new[] { "app", "web", "mappe", "fil", "gruppe" }))
+                new[] { "Program", "Hjemmeside", "Mappe", "Fil", "Favoritter samlet i ét felt" }, new[] { "app", "web", "mappe", "fil", "gruppe" }))
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 what = d.Choice;
@@ -1525,7 +1568,8 @@ namespace EasyDesktop
                 if (g == null)
                 {
                     g = new Shortcut("gruppe", "", "-");
-                    Items.Insert(Items.IndexOf(d.Chosen[0]), g);
+                    int at = Items.FindIndex(i => d.Chosen.Contains(i));
+                    Items.Insert(at < 0 ? Items.Count : at, g);
                 }
                 g.Name = d.GroupName;
                 // Det, der er valgt fra, lægges tilbage på tavlen lige efter gruppen
@@ -1743,10 +1787,10 @@ namespace EasyDesktop
         public string GroupName;
         public readonly List<Shortcut> Chosen = new List<Shortcut>();
 
-        public GroupDialog(Shortcut g, List<Shortcut> all) : base(g == null ? "Saml i ét felt" : "Ret samlet felt", 480, 540)
+        public GroupDialog(Shortcut g, List<Shortcut> all) : base(g == null ? "Saml favoritter i ét felt" : "Ret samlet felt", 560, 640)
         {
-            Txt("Navn, for eksempel Nyheder", 14);
-            var name = Box(g == null ? "" : g.Name, 42);
+            Txt("Navn", 14);
+            var name = Box(g == null ? "Favoritter" : g.Name, 42);
             Txt("Sæt flueben ved op til " + Shortcut.MaxChildren, 92);
             var list = new CheckedListBox
             {
@@ -1760,6 +1804,16 @@ namespace EasyDesktop
                 if (e.NewValue == CheckState.Checked && list.CheckedIndices.Count >= Shortcut.MaxChildren) e.NewValue = CheckState.Unchecked;
             };
             Controls.Add(list);
+            // Nye sider kan lægges direkte i feltet uden først at stå på tavlen
+            var add = new Btn("Ny hjemmeside", (s, e) =>
+            {
+                if (list.CheckedIndices.Count >= Shortcut.MaxChildren) { MessageBox.Show(this, "Der er ikke plads til flere.", "EasyDesktop"); return; }
+                var n = new Shortcut("web", "", "");
+                using (var d = new EditDialog(n))
+                    if (d.ShowDialog(this) == DialogResult.OK) { all.Add(n); list.Items.Add(n.Name, true); }
+            });
+            add.Location = new Point(Ui.U(20), ClientSize.Height - add.Height - Ui.U(16));
+            Controls.Add(add);
             Buttons("Gem", (s, e) =>
             {
                 if (name.Text.Trim() == "") { name.Focus(); return; }
