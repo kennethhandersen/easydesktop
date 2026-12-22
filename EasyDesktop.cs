@@ -1,0 +1,1361 @@
+﻿// EasyDesktop - store, tydelige genveje til Windows.
+// Byg den ved at dobbeltklikke på "Byg.bat".
+//
+// Felterne er låst til daglig, så de ikke kan flyttes eller slettes ved et uheld.
+//   Ctrl+Shift+T  åbner Tilpas
+//   Ctrl+Shift+Q  lukker programmet
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+[assembly: AssemblyTitle("EasyDesktop")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
+
+namespace EasyDesktop
+{
+    static class Program
+    {
+        public const string Version = "1.1.0";
+
+        [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+
+        [STAThread]
+        static void Main()
+        {
+            try { SetProcessDPIAware(); } catch { }
+            bool first;
+            using (var mutex = new System.Threading.Mutex(true, "EasyDesktop.EtVindue", out first))
+            {
+                if (!first) { ShowRunning(); return; }
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new MainForm());
+            }
+        }
+
+        // Er programmet allerede åbent, hentes vinduet bare frem
+        static void ShowRunning()
+        {
+            try
+            {
+                int me = Process.GetCurrentProcess().Id;
+                foreach (var p in Process.GetProcessesByName("EasyDesktop"))
+                    if (p.Id != me && p.MainWindowHandle != IntPtr.Zero)
+                    {
+                        if (IsIconic(p.MainWindowHandle)) ShowWindow(p.MainWindowHandle, 9);
+                        SetForegroundWindow(p.MainWindowHandle);
+                    }
+            }
+            catch { }
+        }
+    }
+
+    // =====================================================================
+    //  Genveje og indstillinger - gemmes i %AppData%\EasyDesktop
+    // =====================================================================
+    class Shortcut
+    {
+        public string Kind;     // web, app, fil eller mappe
+        public string Name;
+        public string Target;
+        public Image Icon;
+        public DateTime Opened;
+        public IntPtr Window;   // hjemmesidens vindue, når den er åben
+
+        public Shortcut(string kind, string name, string target) { Kind = kind; Name = name; Target = target; }
+
+        public string ShellPath { get { return Kind == "app" ? "shell:AppsFolder\\" + Target : Target; } }
+
+        public void Open()
+        {
+            if (Kind == "web") Browser.Open(this);
+            else if (Kind == "app" || Target.StartsWith("shell:"))
+                Process.Start("explorer.exe", "\"" + ShellPath + "\"");
+            else
+            {
+                if (!File.Exists(Target) && !Directory.Exists(Target)) throw new FileNotFoundException("Den findes ikke længere.");
+                var i = new ProcessStartInfo(Target) { UseShellExecute = true };
+                if (File.Exists(Target)) i.WorkingDirectory = Path.GetDirectoryName(Target);
+                Process.Start(i);
+            }
+        }
+    }
+
+    // Hjemmesider åbnes i deres eget vindue uden faner, adresselinje og favoritlinje,
+    // så der ikke er noget at komme til at flytte eller slette. Login er det samme som i browseren.
+    static class Browser
+    {
+        delegate bool EnumProc(IntPtr h, IntPtr l);
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
+        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int max);
+
+        static readonly List<IntPtr> opened = new List<IntPtr>();
+
+        // Chrome, hvis det er standardbrowseren; ellers Edge, som altid er på Windows 11
+        static string Exe()
+        {
+            string id = "";
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice"))
+                    if (k != null) id = k.GetValue("ProgId") as string ?? "";
+            }
+            catch { }
+            foreach (var name in id.StartsWith("Chrome") ? new[] { "chrome.exe", "msedge.exe" } : new[] { "msedge.exe" })
+                foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
+                    try
+                    {
+                        using (var k = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\" + name))
+                        {
+                            string path = k == null ? null : k.GetValue("") as string;
+                            if (path != null && File.Exists(path.Trim('"'))) return path.Trim('"');
+                        }
+                    }
+                    catch { }
+            return null;
+        }
+
+        static HashSet<IntPtr> Windows(string process)
+        {
+            var pids = new HashSet<uint>(Process.GetProcessesByName(process).Select(p => (uint)p.Id));
+            var found = new HashSet<IntPtr>();
+            EnumWindows((h, l) =>
+            {
+                uint pid;
+                GetWindowThreadProcessId(h, out pid);
+                if (!pids.Contains(pid) || !IsWindowVisible(h)) return true;
+                var c = new StringBuilder(64);
+                GetClassName(h, c, 64);
+                if (c.ToString() == "Chrome_WidgetWin_1") found.Add(h);
+                return true;
+            }, IntPtr.Zero);
+            return found;
+        }
+
+        static bool IsOpen(IntPtr h) { return h != IntPtr.Zero && IsWindow(h) && IsWindowVisible(h); }
+
+        public static void Open(Shortcut s)
+        {
+            // Er siden allerede åben, hentes den frem i stedet for at åbne endnu en
+            if (s.Window != IntPtr.Zero && IsOpen(s.Window))
+            {
+                if (IsIconic(s.Window)) ShowWindow(s.Window, 9);
+                SetForegroundWindow(s.Window);
+                return;
+            }
+            s.Window = IntPtr.Zero;
+            string exe = Exe();
+            if (exe == null) { Process.Start(new ProcessStartInfo(s.Target) { UseShellExecute = true }); return; }
+
+            string name = Path.GetFileNameWithoutExtension(exe);
+            var before = Windows(name);
+            Process.Start(new ProcessStartInfo(exe, "--start-maximized --app=\"" + new Uri(s.Target).AbsoluteUri + "\"") { UseShellExecute = false });
+
+            // Find det nye vindue, og lad det fylde skærmen
+            int tries = 0;
+            var wait = new Timer { Interval = 250 };
+            wait.Tick += (o, e) =>
+            {
+                var h = Windows(name).FirstOrDefault(w => !before.Contains(w) && !opened.Contains(w));
+                if (h != IntPtr.Zero)
+                {
+                    s.Window = h;
+                    opened.Add(h);
+                    ShowWindow(h, 3);
+                }
+                if (h != IntPtr.Zero || ++tries > 60) { wait.Stop(); wait.Dispose(); }
+            };
+            wait.Start();
+        }
+
+        public static bool AnyOpen { get { return opened.Any(IsOpen); } }
+
+        // Luk kun de vinduer, som EasyDesktop selv har åbnet
+        public static void CloseAll()
+        {
+            foreach (var h in opened) if (IsOpen(h)) PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero);
+            opened.Clear();
+        }
+    }
+
+    static class Store
+    {
+        public static readonly string Dir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EasyDesktop");
+        static readonly string ListFile = Path.Combine(Dir, "genveje.txt");
+        static readonly string SettingsFile = Path.Combine(Dir, "indstillinger.txt");
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+        static readonly string CopyDir = Path.Combine(Dir, "Kopier");
+        const string First = "# EasyDesktop", Last = "# slut";
+        const int MaxCopies = 30;
+
+        public static int TileSize;         // 0 lille, 1 mellem, 2 stor
+        public static bool Dark, FullScreen;
+        public static bool IsNew { get { return !File.Exists(ListFile) && Copies().Length == 0; } }
+
+        public static List<Shortcut> Load()
+        {
+            TileSize = 1; Dark = false; FullScreen = true;
+            try
+            {
+                if (File.Exists(SettingsFile))
+                    foreach (var line in File.ReadAllLines(SettingsFile, Encoding.UTF8))
+                    {
+                        int n;
+                        if (line.StartsWith("stoerrelse=") && int.TryParse(line.Substring(11), out n)) TileSize = Math.Max(0, Math.Min(2, n));
+                        if (line.StartsWith("moerk=")) Dark = line.Substring(6) == "1";
+                        if (line.StartsWith("fuldskaerm=")) FullScreen = line.Substring(11) == "1";
+                    }
+            }
+            catch { }
+
+            // Mangler filen, eller er den ødelagt, bruges den nyeste kopi, der er hel
+            var list = Read(ListFile);
+            if (list != null) return list;
+            foreach (var copy in Copies())
+            {
+                list = Read(copy);
+                if (list != null) return list;
+            }
+            return new List<Shortcut>
+            {
+                new Shortcut("web", "Internet", "https://www.google.dk"),
+                new Shortcut("web", "Mail", "https://mail.google.com"),
+                new Shortcut("mappe", "Billeder", "shell:My Pictures"),
+                new Shortcut("mappe", "Dokumenter", "shell:Personal")
+            };
+        }
+
+        // Giver null, hvis filen ikke er hel: første og sidste linje skal være der
+        public static List<Shortcut> Read(string file)
+        {
+            try
+            {
+                var lines = File.ReadAllLines(file, Encoding.UTF8);
+                if (lines.Length < 2 || lines[0] != First || lines[lines.Length - 1] != Last) return null;
+                return lines.Select(l => l.Split('\t')).Where(p => p.Length == 3).Select(p => new Shortcut(p[0], p[1], p[2])).ToList();
+            }
+            catch { return null; }
+        }
+
+        // Nyeste først
+        public static string[] Copies()
+        {
+            try { return Directory.GetFiles(CopyDir, "genveje *.txt").OrderByDescending(f => f, StringComparer.Ordinal).ToArray(); }
+            catch { return new string[0]; }
+        }
+
+        public static bool Save(List<Shortcut> list)
+        {
+            try
+            {
+                Directory.CreateDirectory(CopyDir);
+                var lines = new List<string> { First };
+                lines.AddRange(list.Select(s => s.Kind + "\t" + Clean(s.Name) + "\t" + Clean(s.Target)));
+                lines.Add(Last);
+
+                // Kopien først, og kun når noget er ændret. De ældste ryddes væk.
+                var old = Copies();
+                if (old.Length == 0 || !File.ReadAllLines(old[0], Encoding.UTF8).SequenceEqual(lines))
+                {
+                    File.WriteAllLines(Path.Combine(CopyDir, "genveje " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss", CultureInfo.InvariantCulture) + ".txt"),
+                        lines.ToArray(), new UTF8Encoding(false));
+                    foreach (var f in Copies().Skip(MaxCopies)) File.Delete(f);
+                }
+
+                string temp = ListFile + ".ny";
+                File.WriteAllLines(temp, lines.ToArray(), new UTF8Encoding(false));
+                if (File.Exists(ListFile)) File.Delete(ListFile);
+                File.Move(temp, ListFile);
+                File.WriteAllText(SettingsFile, "stoerrelse=" + TileSize + "\r\nmoerk=" + (Dark ? "1" : "0") +
+                    "\r\nfuldskaerm=" + (FullScreen ? "1" : "0") + "\r\n", new UTF8Encoding(false));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Ændringen kunne ikke gemmes.\n\n" + ex.Message, "EasyDesktop");
+                return false;
+            }
+        }
+
+        // Egne billeder først, ellers background.png/jpg ved siden af programmet
+        static readonly string PictureDir = Path.Combine(Dir, "Baggrunde");
+        static readonly string OldPicture = Path.Combine(Dir, "baggrund.img");      // fra version 1.0
+
+        static string[] PictureFiles()
+        {
+            try
+            {
+                if (Directory.Exists(PictureDir))
+                {
+                    var own = Directory.GetFiles(PictureDir).OrderBy(f => f, StringComparer.Ordinal).ToArray();
+                    if (own.Length > 0) return own;
+                }
+            }
+            catch { }
+            return new[] { OldPicture, Path.Combine(Application.StartupPath, "background.png"), Path.Combine(Application.StartupPath, "background.jpg") }
+                .Where(File.Exists).Take(1).ToArray();
+        }
+
+        // Er der flere billeder, skiftes der hver time
+        public static string PictureNow()
+        {
+            var files = PictureFiles();
+            if (files.Length == 0) return "";
+            var now = DateTime.Now;
+            return files[(int)((now.Date.Ticks / TimeSpan.TicksPerDay * 24 + now.Hour) % files.Length)];
+        }
+
+        public static Image LoadPicture(string file)
+        {
+            // Indlæs via hukommelse, så filen ikke bliver låst
+            try { return file == "" ? null : Image.FromStream(new MemoryStream(File.ReadAllBytes(file))); }
+            catch { return null; }
+        }
+
+        // Kopierer billederne, så de bliver, selv om originalerne flyttes
+        public static void SetPictures(string[] files)
+        {
+            string temp = PictureDir + ".ny";
+            if (Directory.Exists(temp)) Directory.Delete(temp, true);
+            Directory.CreateDirectory(temp);
+            for (int i = 0; i < files.Length; i++)
+            {
+                using (Image.FromFile(files[i])) { }      // fejler, hvis det ikke er et billede
+                File.Copy(files[i], Path.Combine(temp, i.ToString("000") + Path.GetExtension(files[i])));
+            }
+            if (Directory.Exists(PictureDir)) Directory.Delete(PictureDir, true);
+            Directory.Move(temp, PictureDir);
+            File.Delete(OldPicture);
+        }
+
+        static string Clean(string s) { return s.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ').Trim(); }
+
+        // Behold en kopi af genvejsfiler, så de virker, selv om skrivebordet ryddes
+        public static string Keep(string file)
+        {
+            string ext = Path.GetExtension(file).ToLowerInvariant();
+            if (ext != ".lnk" && ext != ".url") return file;
+            string dir = Path.Combine(Dir, "Genveje");
+            Directory.CreateDirectory(dir);
+            string copy = Path.Combine(dir, Path.GetFileName(file));
+            if (string.Equals(copy, file, StringComparison.OrdinalIgnoreCase)) return file;
+            for (int n = 2; File.Exists(copy); n++)
+                copy = Path.Combine(dir, Path.GetFileNameWithoutExtension(file) + " " + n + ext);
+            File.Copy(file, copy);
+            return copy;
+        }
+
+        public static bool AutoStart
+        {
+            get
+            {
+                try { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("EasyDesktop") != null; }
+                catch { return false; }
+            }
+            set
+            {
+                using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
+                    if (value) k.SetValue("EasyDesktop", "\"" + Application.ExecutablePath + "\"");
+                    else k.DeleteValue("EasyDesktop", false);
+            }
+        }
+    }
+
+    // =====================================================================
+    //  Udseende
+    // =====================================================================
+    static class Ui
+    {
+        public static Color Bg, Card, Hover, Border, Txt, Dim, Accent;
+        static readonly float Scale;
+
+        static Ui()
+        {
+            using (var g = Graphics.FromHwnd(IntPtr.Zero)) Scale = g.DpiX / 96f;
+        }
+
+        public static int U(int px) { return (int)Math.Round(px * Scale); }
+
+        public static void Use(bool dark)
+        {
+            Bg = dark ? Color.FromArgb(19, 25, 34) : Color.FromArgb(232, 238, 244);
+            Card = dark ? Color.FromArgb(36, 45, 58) : Color.White;
+            Hover = dark ? Color.FromArgb(47, 60, 78) : Color.FromArgb(246, 250, 255);
+            Border = dark ? Color.FromArgb(66, 80, 99) : Color.FromArgb(198, 208, 219);
+            Txt = dark ? Color.FromArgb(244, 247, 250) : Color.FromArgb(22, 32, 44);
+            Dim = dark ? Color.FromArgb(178, 190, 204) : Color.FromArgb(76, 90, 106);
+            Accent = dark ? Color.FromArgb(92, 170, 255) : Color.FromArgb(0, 92, 184);
+        }
+
+        public static GraphicsPath Round(RectangleF r, float radius)
+        {
+            float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
+            var p = new GraphicsPath();
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+
+        // Baggrunden skaleres én gang; alle dele af vinduet tegner deres eget udsnit af den
+        static Bitmap back;
+        static Form backForm;
+
+        public static void MakeBack(Form f, Image picture, int header)
+        {
+            if (back != null) back.Dispose();
+            back = null;
+            backForm = f;
+            if (picture == null || f.ClientSize.Width < 1 || f.ClientSize.Height < 1) return;
+            int w = f.ClientSize.Width, h = f.ClientSize.Height;
+            back = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
+            float k = Math.Max((float)w / picture.Width, (float)h / picture.Height);
+            using (var g = Graphics.FromImage(back))
+            using (var b = new SolidBrush(Color.FromArgb(215, Bg)))
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.DrawImage(picture, (w - picture.Width * k) / 2, (h - picture.Height * k) / 2, picture.Width * k, picture.Height * k);
+                g.FillRectangle(b, 0, 0, w, header);    // så ur og knapper altid kan læses
+            }
+        }
+
+        public static bool HasBack { get { return back != null; } }
+
+        public static void PaintBack(Graphics g, Control c)
+        {
+            if (back == null || c.FindForm() != backForm) { g.Clear(Bg); return; }
+            int x = 0, y = 0;
+            for (var p = c; p != null && p != backForm; p = p.Parent) { x += p.Left; y += p.Top; }
+            g.DrawImage(back, new Rectangle(0, 0, c.Width, c.Height), new Rectangle(x, y, c.Width, c.Height), GraphicsUnit.Pixel);
+        }
+
+        public static void Box(Graphics g, Rectangle r, int radius, Color fill, Color line, float width)
+        {
+            using (var p = Round(new RectangleF(r.X + 1, r.Y + 1, r.Width - 3, r.Height - 3), U(radius)))
+            using (var b = new SolidBrush(fill))
+            using (var pen = new Pen(line, width * Scale))
+            {
+                g.FillPath(b, p);
+                g.DrawPath(pen, p);
+            }
+        }
+
+        [DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+        public static void Title(Form f)
+        {
+            try { int on = Store.Dark ? 1 : 0; DwmSetWindowAttribute(f.Handle, 20, ref on, 4); } catch { }
+        }
+    }
+
+    class BackPanel : Panel
+    {
+        public BackPanel() { DoubleBuffered = true; ResizeRedraw = true; }
+        protected override void OnPaintBackground(PaintEventArgs e) { Ui.PaintBack(e.Graphics, this); }
+    }
+
+    class BackFlow : FlowLayoutPanel
+    {
+        public BackFlow() { DoubleBuffered = true; ResizeRedraw = true; }
+        protected override void OnPaintBackground(PaintEventArgs e) { Ui.PaintBack(e.Graphics, this); }
+    }
+
+    class Btn : Button
+    {
+        bool over;
+        public bool Main;
+
+        public Btn(string text, EventHandler click)
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+            Text = text;
+            Font = new Font("Segoe UI", 12f);
+            Cursor = Cursors.Hand;
+            Margin = new Padding(0, 0, Ui.U(8), Ui.U(8));
+            Fit();
+            TextChanged += (s, e) => Fit();
+            MouseEnter += (s, e) => { over = true; Invalidate(); };
+            MouseLeave += (s, e) => { over = false; Invalidate(); };
+            if (click != null) Click += click;
+        }
+
+        // I hovedvinduet må mellemrum og Enter ikke ramme en knap ved et uheld
+        public Btn NoFocus() { SetStyle(ControlStyles.Selectable, false); TabStop = false; return this; }
+
+        void Fit()
+        {
+            Size = new Size(TextRenderer.MeasureText(Text, Font).Width + Ui.U(28), Ui.U(44));
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            Ui.PaintBack(g, this);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Ui.Box(g, ClientRectangle, 10, Main ? Ui.Accent : over ? Ui.Hover : Ui.Card,
+                over || Focused ? Ui.Accent : Main ? Ui.Accent : Ui.Border, over || Focused ? 2 : 1);
+            TextRenderer.DrawText(g, Text, Font, ClientRectangle, Main ? (Store.Dark ? Color.Black : Color.White) : Ui.Txt,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        }
+    }
+
+    // =====================================================================
+    //  Ikoner - det samme store ikon, som Windows selv viser
+    // =====================================================================
+    static class Icons
+    {
+        [StructLayout(LayoutKind.Sequential)] struct SIZE { public int W, H; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct BITMAP { public int Type, Width, Height, WidthBytes; public short Planes, BitsPixel; public IntPtr Bits; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct BITMAPINFO
+        {
+            public int Size, Width, Height; public short Planes, BitCount;
+            public int Compression, SizeImage, XPels, YPels, ClrUsed, ClrImportant, Colors;
+        }
+
+        [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IShellItemImageFactory
+        {
+            [PreserveSig] int GetImage(SIZE size, int flags, out IntPtr bitmap);
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+        static extern void SHCreateItemFromParsingName(string path, IntPtr ctx, ref Guid iid,
+            [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory item);
+        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+        [DllImport("gdi32.dll")] static extern int GetObject(IntPtr h, int size, out BITMAP bm);
+        [DllImport("gdi32.dll")]
+        static extern int GetDIBits(IntPtr dc, IntPtr bmp, uint start, uint lines, byte[] bits, ref BITMAPINFO info, uint usage);
+        [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+        [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+
+        static readonly Color[] Colors =
+        {
+            Color.FromArgb(0, 92, 184), Color.FromArgb(190, 58, 38), Color.FromArgb(22, 122, 76),
+            Color.FromArgb(124, 66, 168), Color.FromArgb(176, 88, 0), Color.FromArgb(0, 118, 132)
+        };
+
+        public static Image Get(Shortcut s, int size)
+        {
+            if (s.Kind != "web")
+                try { return FromShell(s.ShellPath, size); } catch { }
+            return Letter(s, size);
+        }
+
+        static Image FromShell(string path, int size)
+        {
+            var iid = typeof(IShellItemImageFactory).GUID;
+            IShellItemImageFactory item;
+            SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out item);
+            IntPtr h;
+            int hr = item.GetImage(new SIZE { W = size, H = size }, 4, out h);    // 4 = kun ikon
+            Marshal.ReleaseComObject(item);
+            if (hr != 0) throw new Exception("Intet ikon");
+            try
+            {
+                BITMAP bm;
+                GetObject(h, Marshal.SizeOf(typeof(BITMAP)), out bm);
+                int w = bm.Width, ht = Math.Abs(bm.Height);
+                var info = new BITMAPINFO { Size = 40, Width = w, Height = -ht, Planes = 1, BitCount = 32 };
+                var bits = new byte[w * ht * 4];
+                IntPtr dc = GetDC(IntPtr.Zero);
+                int lines = GetDIBits(dc, h, 0, (uint)ht, bits, ref info, 0);
+                ReleaseDC(IntPtr.Zero, dc);
+                if (lines == 0) throw new Exception("Intet ikon");
+
+                // Gamle ikoner har ingen gennemsigtighed; vis dem som helt dækkende
+                bool alpha = false;
+                for (int i = 3; i < bits.Length && !alpha; i += 4) alpha = bits[i] != 0;
+                if (!alpha) for (int i = 3; i < bits.Length; i += 4) bits[i] = 255;
+
+                var bmp = new Bitmap(w, ht, PixelFormat.Format32bppPArgb);
+                var d = bmp.LockBits(new Rectangle(0, 0, w, ht), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
+                for (int y = 0; y < ht; y++) Marshal.Copy(bits, y * w * 4, new IntPtr(d.Scan0.ToInt64() + y * d.Stride), w * 4);
+                bmp.UnlockBits(d);
+                return bmp;
+            }
+            finally { DeleteObject(h); }
+        }
+
+        // Hjemmesider får en farvet cirkel med det første bogstav
+        static Image Letter(Shortcut s, int size)
+        {
+            int sum = 0;
+            foreach (char c in s.Target) sum = (sum * 31 + c) % 9973;
+            var bmp = new Bitmap(size, size, PixelFormat.Format32bppPArgb);
+            using (var g = Graphics.FromImage(bmp))
+            using (var b = new SolidBrush(Colors[sum % Colors.Length]))
+            using (var f = new Font("Segoe UI", size * 0.5f, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+                g.FillEllipse(b, 1, 1, size - 3, size - 3);
+                g.DrawString(s.Name.Length > 0 ? s.Name.Substring(0, 1).ToUpper() : "?", f, Brushes.White, new RectangleF(0, 0, size, size), sf);
+            }
+            return bmp;
+        }
+    }
+
+    // =====================================================================
+    //  Tavlen med de store felter
+    // =====================================================================
+    class Board : Control
+    {
+        public List<Shortcut> Items;
+        public bool Editing;
+        public event Action AddClicked;
+        public event Action<Shortcut> EditClicked, RemoveClicked;
+
+        public void Reset(List<Shortcut> items)
+        {
+            foreach (var s in Items) if (s.Icon != null) { s.Icon.Dispose(); s.Icon = null; }
+            Items = items;
+            over = grabbed = -1;
+            dragging = false;
+        }
+
+        int over = -1, grabbed = -1;
+        bool dragging;
+        Point down, mouse;
+        readonly Timer feedback = new Timer { Interval = 300 };
+
+        public Board(List<Shortcut> items)
+        {
+            Items = items;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            feedback.Tick += (s, e) => { Invalidate(); if (!Items.Any(IsOpening)) feedback.Stop(); };
+        }
+
+        static bool IsOpening(Shortcut s) { return (DateTime.UtcNow - s.Opened).TotalSeconds < 2.5; }
+
+        static int W { get { return Ui.U(new[] { 170, 220, 290 }[Store.TileSize]); } }
+        int H { get { return Ui.U(new[] { 160, 205, 265 }[Store.TileSize]) + (Editing ? Ui.U(50) : 0); } }
+        static int IconSize { get { return Ui.U(new[] { 64, 92, 128 }[Store.TileSize]); } }
+        static int Gap { get { return Ui.U(20); } }
+
+        int Count { get { return Items.Count + (Editing ? 1 : 0); } }
+        int Columns { get { return Math.Max(1, (Width - Gap) / (W + Gap)); } }
+
+        public int NeededHeight { get { return Gap + (Count + Columns - 1) / Columns * (H + Gap); } }
+
+        public void LoadIcons()
+        {
+            foreach (var s in Items)
+            {
+                if (s.Icon != null && s.Icon.Width == IconSize) continue;
+                if (s.Icon != null) s.Icon.Dispose();
+                s.Icon = Icons.Get(s, IconSize);
+            }
+        }
+
+        Rectangle Cell(int i)
+        {
+            int cols = Columns, used = Math.Min(cols, Math.Max(1, Count));
+            int left = (Width - used * (W + Gap) + Gap) / 2;
+            // Med et billede bagved står felterne i bunden, så ansigter ikke bliver dækket
+            int down = Ui.HasBack && !Editing ? Math.Max(0, Height - NeededHeight) : 0;
+            return new Rectangle(left + i % cols * (W + Gap), down + Gap + i / cols * (H + Gap), W, H);
+        }
+
+        Rectangle EditBtn(Rectangle r) { return new Rectangle(r.X + Ui.U(10), r.Bottom - Ui.U(50), r.Width / 2 - Ui.U(14), Ui.U(40)); }
+        Rectangle RemoveBtn(Rectangle r) { return new Rectangle(r.X + r.Width / 2 + Ui.U(4), r.Bottom - Ui.U(50), r.Width / 2 - Ui.U(14), Ui.U(40)); }
+
+        int Hit(Point p)
+        {
+            for (int i = 0; i < Count; i++) if (Cell(i).Contains(p)) return i;
+            return -1;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            Ui.PaintBack(g, this);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            for (int i = 0; i < Items.Count; i++)
+                if (!(dragging && i == grabbed)) Tile(g, Items[i], Cell(i), i == over);
+
+            if (Editing)
+            {
+                var r = Cell(Items.Count);
+                Ui.Box(g, r, 18, Ui.Bg, over == Items.Count ? Ui.Accent : Ui.Dim, 2);
+                int cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2 - Ui.U(18), a = Ui.U(24);
+                using (var pen = new Pen(Ui.Accent, Ui.U(6)))
+                {
+                    g.DrawLine(pen, cx - a, cy, cx + a, cy);
+                    g.DrawLine(pen, cx, cy - a, cx, cy + a);
+                }
+                Label(g, "Tilføj", new Rectangle(r.X, cy + a, r.Width, Ui.U(50)), Ui.Txt, 14f, FontStyle.Bold);
+            }
+            if (dragging && grabbed >= 0)
+            {
+                var r = Cell(grabbed);
+                Tile(g, Items[grabbed], new Rectangle(mouse.X - r.Width / 2, mouse.Y - r.Height / 3, r.Width, r.Height), true);
+            }
+            if (!Editing && Items.Count == 0)
+                Label(g, "Tryk Ctrl+Shift+T for at tilføje genveje", ClientRectangle, Ui.Dim, 16f, FontStyle.Regular);
+        }
+
+        void Tile(Graphics g, Shortcut s, Rectangle r, bool hot)
+        {
+            bool opening = IsOpening(s);
+            Ui.Box(g, r, 18, hot ? Ui.Hover : Ui.Card, hot || opening ? Ui.Accent : Ui.Border, hot || opening ? 3 : 1);
+            int area = r.Height - (Editing ? Ui.U(50) : 0), text = Ui.U(new[] { 58, 66, 76 }[Store.TileSize]);
+            if (s.Icon != null)
+                g.DrawImage(s.Icon, new Rectangle(r.X + (r.Width - IconSize) / 2, r.Y + Ui.U(8) + (area - text - IconSize) / 2, IconSize, IconSize));
+            Label(g, opening ? "Åbner…" : s.Name, new Rectangle(r.X + Ui.U(8), r.Y + area - text, r.Width - Ui.U(16), text - Ui.U(4)),
+                opening ? Ui.Accent : Ui.Txt, new[] { 13f, 16f, 20f }[Store.TileSize], FontStyle.Bold);
+            if (Editing)
+            {
+                Small(g, "Ret", EditBtn(r));
+                Small(g, "Fjern", RemoveBtn(r));
+            }
+        }
+
+        static void Small(Graphics g, string text, Rectangle r)
+        {
+            Ui.Box(g, r, 8, Ui.Bg, Ui.Border, 1);
+            Label(g, text, r, Ui.Txt, 11f, FontStyle.Regular);
+        }
+
+        static void Label(Graphics g, string text, Rectangle r, Color c, float size, FontStyle style)
+        {
+            using (var f = new Font("Segoe UI", size, style))
+            using (var b = new SolidBrush(c))
+            using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisWord })
+                g.DrawString(text, f, b, r, sf);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            mouse = e.Location;
+            if (grabbed >= 0 && !dragging && Math.Abs(e.X - down.X) + Math.Abs(e.Y - down.Y) > Ui.U(10)) dragging = true;
+            int hit = Hit(e.Location);
+            if (dragging)
+            {
+                if (hit >= 0 && hit < Items.Count && hit != grabbed)
+                {
+                    var s = Items[grabbed];
+                    Items.RemoveAt(grabbed);
+                    Items.Insert(hit, s);
+                    grabbed = hit;
+                }
+                Invalidate();
+            }
+            else if (hit != over)
+            {
+                over = hit;
+                Cursor = hit < 0 ? Cursors.Default : Editing && hit < Items.Count ? Cursors.SizeAll : Cursors.Hand;
+                Invalidate();
+            }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            over = -1;
+            Invalidate();
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left) return;
+            down = e.Location;
+            int hit = Hit(e.Location);
+            if (Editing && hit >= 0 && hit < Items.Count) grabbed = hit;
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (e.Button != MouseButtons.Left) return;
+            bool moved = dragging;
+            dragging = false;
+            grabbed = -1;
+            Invalidate();
+            if (moved) return;
+
+            int hit = Hit(e.Location);
+            if (hit < 0 || hit != Hit(down)) return;
+            if (hit == Items.Count) { if (AddClicked != null) AddClicked(); return; }
+            var s = Items[hit];
+            if (Editing)
+            {
+                var r = Cell(hit);
+                if (RemoveBtn(r).Contains(e.Location)) RemoveClicked(s);
+                else if (EditBtn(r).Contains(e.Location)) EditClicked(s);
+                return;
+            }
+            // Et dobbeltklik må ikke åbne det samme to gange
+            if (IsOpening(s)) return;
+            try
+            {
+                s.Opened = DateTime.UtcNow;
+                feedback.Start();
+                s.Open();
+            }
+            catch (Exception ex)
+            {
+                s.Opened = DateTime.MinValue;
+                MessageBox.Show(FindForm(), "\"" + s.Name + "\" kunne ikke åbnes.\n\n" + ex.Message, "EasyDesktop");
+            }
+        }
+    }
+
+    // =====================================================================
+    //  Hovedvindue
+    // =====================================================================
+    class MainForm : Form
+    {
+        readonly Board board;
+        readonly Panel top, scroll;
+        readonly FlowLayoutPanel tools;
+        readonly Label clock, date;
+        readonly Btn overBtn, offBtn, doneBtn, sizeBtn, lookBtn, fullBtn, autoBtn;
+        readonly Timer timer = new Timer { Interval = 1000 };
+        bool allowClose;
+        Image picture;
+        string pictureFile = "";
+        string backKey = "";
+        int pictureHour = -1;
+
+        List<Shortcut> Items { get { return board.Items; } }
+
+        public MainForm()
+        {
+            bool isNew = Store.IsNew;
+            board = new Board(Store.Load());
+            Ui.Use(Store.Dark);
+            Text = "EasyDesktop";
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            AutoScaleMode = AutoScaleMode.None;
+            MinimumSize = new Size(Ui.U(640), Ui.U(440));
+            Size = new Size(Ui.U(1100), Ui.U(720));
+            StartPosition = FormStartPosition.CenterScreen;
+            AllowDrop = true;
+
+            clock = new Label { BackColor = Color.Transparent, AutoSize = true, Font = new Font("Segoe UI", 32f, FontStyle.Bold), Location = new Point(Ui.U(24), Ui.U(8)) };
+            date = new Label { BackColor = Color.Transparent, AutoSize = true, Font = new Font("Segoe UI", 16f), Location = new Point(Ui.U(30), Ui.U(74)) };
+            overBtn = new Btn("Start forfra", (s, e) => StartOver()).NoFocus();
+            offBtn = new Btn("Sluk", (s, e) => TurnOff()).NoFocus();
+            doneBtn = new Btn("Gem og lås", (s, e) => { if (Store.Save(Items)) SetEditing(false); }).NoFocus();
+            doneBtn.Main = true;
+            top = new BackPanel { Dock = DockStyle.Top, Height = Ui.U(116) };
+            top.Controls.AddRange(new Control[] { clock, date, overBtn, offBtn, doneBtn });
+            top.Resize += (s, e) => PlaceButtons();
+
+            sizeBtn = new Btn("", (s, e) => { Store.TileSize = (Store.TileSize + 1) % 3; ShowAll(); }).NoFocus();
+            lookBtn = new Btn("", (s, e) => { Store.Dark = !Store.Dark; ShowAll(); }).NoFocus();
+            fullBtn = new Btn("", (s, e) => { Store.FullScreen = !Store.FullScreen; ShowAll(); }).NoFocus();
+            autoBtn = new Btn("", (s, e) => ToggleAuto()).NoFocus();
+            var picBtn = new Btn("Baggrund", (s, e) => PickPicture()).NoFocus();
+            var copies = new Btn("Hent en kopi", (s, e) => PickCopy()).NoFocus();
+            var update = new Btn("Hent ny version", (s, e) => RunUpdate()).NoFocus();
+            var close = new Btn("Luk programmet", (s, e) => Quit()).NoFocus();
+            tools = new BackFlow { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Ui.U(24), Ui.U(4), Ui.U(16), 0), Visible = false };
+            tools.Controls.AddRange(new Control[] { sizeBtn, lookBtn, picBtn, fullBtn, autoBtn, copies, update, close });
+            tools.Controls.Add(new Label
+            {
+                BackColor = Color.Transparent, AutoSize = true, Font = new Font("Segoe UI", 11f), Margin = new Padding(Ui.U(6), Ui.U(12), 0, 0),
+                Text = "Træk et felt for at flytte det. Ctrl+Shift+T åbner Tilpas igen.  Version " + Program.Version
+            });
+
+            board.AddClicked += ShowAdd;
+            board.EditClicked += Edit;
+            board.RemoveClicked += Remove;
+            scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+            scroll.Controls.Add(board);
+            scroll.Resize += (s, e) => FitBoard();
+            scroll.Scroll += (s, e) => board.Invalidate();
+            board.LocationChanged += (s, e) => board.Invalidate();
+
+            Controls.Add(scroll);
+            Controls.Add(tools);
+            Controls.Add(top);
+
+            timer.Tick += (s, e) => Tick();
+            timer.Start();
+            DragEnter += (s, e) => { if (board.Editing && e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
+            DragDrop += (s, e) => { if (board.Editing) foreach (var f in (string[])e.Data.GetData(DataFormats.FileDrop)) AddPath(f); };
+            Tick();
+            SetEditing(isNew);      // første gang er der noget at sætte op; ellers altid låst
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keys)
+        {
+            if (keys == (Keys.Control | Keys.Shift | Keys.T)) { if (!board.Editing) SetEditing(true); return true; }
+            if (keys == (Keys.Control | Keys.Shift | Keys.Q)) { Quit(); return true; }
+            return base.ProcessCmdKey(ref msg, keys);
+        }
+
+        void Quit() { allowClose = true; Close(); }
+
+        // Alt+F4 lukker ikke, men Windows må gerne lukke ned
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (!allowClose && e.CloseReason == CloseReason.UserClosing) e.Cancel = true;
+            base.OnFormClosing(e);
+        }
+
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Ui.Title(this); }
+
+        void Tick()
+        {
+            var da = CultureInfo.GetCultureInfo("da-DK");
+            string t = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture), d = DateTime.Now.ToString("dddd 'den' d. MMMM", da);
+            if (clock.Text != t) clock.Text = t;
+            d = char.ToUpper(d[0]) + d.Substring(1);
+            if (date.Text != d) date.Text = d;
+            if (DateTime.Now.Hour != pictureHour) { pictureHour = DateTime.Now.Hour; UsePicture(); }
+        }
+
+        void PlaceButtons()
+        {
+            int x = top.Width - Ui.U(24);
+            foreach (var b in board.Editing ? new[] { doneBtn, overBtn } : new[] { offBtn, overBtn })
+            {
+                x -= b.Width;
+                b.Location = new Point(x, Ui.U(24));
+                x -= Ui.U(10);
+            }
+        }
+
+        void FitBoard()
+        {
+            string key = ClientSize + "|" + scroll.Top + "|" + Store.Dark + "|" + (picture == null ? 0 : picture.GetHashCode());
+            if (key != backKey && WindowState != FormWindowState.Minimized)
+            {
+                backKey = key;
+                Ui.MakeBack(this, picture, scroll.Top);
+                Invalidate(true);
+            }
+            board.Location = new Point(0, scroll.AutoScrollPosition.Y);
+            // Gør plads til rullebjælken på forhånd, så der ikke også kommer en vandret
+            board.Width = scroll.Width;
+            if (board.NeededHeight > scroll.Height) board.Width = scroll.Width - SystemInformation.VerticalScrollBarWidth;
+            board.Height = Math.Max(board.NeededHeight, scroll.Height);
+            board.Invalidate();
+        }
+
+        // Vis alt igen efter en ændring
+        void ShowAll()
+        {
+            Ui.Use(Store.Dark);
+            BackColor = scroll.BackColor = Ui.Bg;
+            ForeColor = clock.ForeColor = Ui.Txt;
+            date.ForeColor = Ui.Dim;
+            sizeBtn.Text = "Størrelse: " + new[] { "Lille", "Mellem", "Stor" }[Store.TileSize];
+            lookBtn.Text = Store.Dark ? "Udseende: Mørkt" : "Udseende: Lyst";
+            fullBtn.Text = Store.FullScreen ? "Fuld skærm: Ja" : "Fuld skærm: Nej";
+            autoBtn.Text = Store.AutoStart ? "Start med Windows: Ja" : "Start med Windows: Nej";
+
+            var border = Store.FullScreen ? FormBorderStyle.None : FormBorderStyle.Sizable;
+            if (FormBorderStyle != border)
+            {
+                // Skal ud af maksimeret først, ellers dækker vinduet ikke proceslinjen
+                WindowState = FormWindowState.Normal;
+                FormBorderStyle = border;
+            }
+            if (WindowState != FormWindowState.Maximized) WindowState = FormWindowState.Maximized;
+            if (IsHandleCreated) Ui.Title(this);
+            board.LoadIcons();
+            FitBoard();
+            Invalidate(true);
+        }
+
+        void SetEditing(bool on)
+        {
+            board.Editing = tools.Visible = doneBtn.Visible = on;
+            offBtn.Visible = !on;
+            overBtn.Text = on ? "Fortryd alt" : "Start forfra";
+            PlaceButtons();
+            ShowAll();
+        }
+
+        // Hent det sidst gemte igen og lås. Intet af det, der er sket siden, tæller.
+        void StartOver()
+        {
+            if (board.Editing && MessageBox.Show(this, "Gå tilbage til det, der sidst blev gemt?", "EasyDesktop",
+                MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            if (!board.Editing && Browser.AnyOpen)
+            {
+                if (MessageBox.Show(this, "Luk de åbne sider, og begynd forfra?", "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                Browser.CloseAll();
+            }
+            board.Reset(Store.Load());
+            scroll.AutoScrollPosition = Point.Empty;
+            SetEditing(false);
+        }
+
+        void UsePicture()
+        {
+            string file = Store.PictureNow();
+            if (file == pictureFile && picture != null) return;
+            if (picture != null) { picture.Dispose(); picture = null; }
+            pictureFile = file;
+            picture = Store.LoadPicture(file);
+            backKey = "";
+            if (IsHandleCreated) FitBoard();
+        }
+
+        void PickPicture()
+        {
+            using (var d = new ChoiceDialog("Baggrund", "Hvad skal være i baggrunden?", new[] { "Vælg et eller flere billeder", "Fjern mine billeder" }, new[] { "vælg", "fjern" }))
+            using (var f = new OpenFileDialog { Title = "Vælg et eller flere billeder", Multiselect = true, Filter = "Billeder|*.jpg;*.jpeg;*.png;*.bmp" })
+                try
+                {
+                    if (d.ShowDialog(this) != DialogResult.OK) return;
+                    if (d.Choice == "vælg" && f.ShowDialog(this) != DialogResult.OK) return;
+                    Store.SetPictures(d.Choice == "vælg" ? f.FileNames : new string[0]);
+                    pictureFile = "";
+                    UsePicture();
+                    ShowAll();
+                }
+                catch (Exception ex) { MessageBox.Show(this, "Billedet kunne ikke bruges.\n\n" + ex.Message, "EasyDesktop"); }
+        }
+
+        void PickCopy()
+        {
+            using (var d = new CopyDialog())
+                if (d.ShowDialog(this) == DialogResult.OK) { board.Reset(d.Result); ShowAll(); }
+        }
+
+        void TurnOff()
+        {
+            using (var d = new ChoiceDialog("Sluk computeren", "Hvad vil du?", new[] { "Sluk", "Genstart", "Fortryd" }, new[] { "/s", "/r", "" }))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK || d.Choice == "") return;
+                try { Process.Start(new ProcessStartInfo("shutdown.exe", d.Choice + " /t 0") { UseShellExecute = false, CreateNoWindow = true }); }
+                catch (Exception ex) { MessageBox.Show(this, ex.Message, "EasyDesktop"); }
+            }
+        }
+
+        void ToggleAuto()
+        {
+            try { Store.AutoStart = !Store.AutoStart; }
+            catch (Exception ex) { MessageBox.Show(this, "Det kunne ikke ændres.\n\n" + ex.Message, "EasyDesktop"); }
+            ShowAll();
+        }
+
+        void RunUpdate()
+        {
+            if (!Store.Save(Items)) return;
+            string bat = Path.Combine(Application.StartupPath, "Opdater.bat");
+            if (!File.Exists(bat)) { MessageBox.Show(this, "Opdater.bat mangler i programmets mappe.", "EasyDesktop"); return; }
+            if (MessageBox.Show(this, "Hent den nyeste version nu?\n\nProgrammet lukker og åbner igen. Genvejene bliver, som de er.",
+                "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            try { Process.Start(new ProcessStartInfo(bat) { UseShellExecute = true, WorkingDirectory = Application.StartupPath }); }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "EasyDesktop"); }
+        }
+
+        void Add(Shortcut s) { Items.Add(s); ShowAll(); }
+
+        void AddPath(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                {
+                    string name = Path.GetFileName(path.TrimEnd('\\'));
+                    Add(new Shortcut("mappe", name.Length > 0 ? name : path, path));
+                }
+                else Add(new Shortcut("fil", Path.GetFileNameWithoutExtension(path), Store.Keep(path)));
+            }
+            catch (Exception ex) { MessageBox.Show(this, "Den kunne ikke tilføjes.\n\n" + ex.Message, "EasyDesktop"); }
+        }
+
+        void ShowAdd()
+        {
+            string what;
+            using (var d = new ChoiceDialog("Tilføj genvej", "Hvad vil du tilføje?",
+                new[] { "Program", "Hjemmeside", "Mappe", "Fil" }, new[] { "app", "web", "mappe", "fil" }))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                what = d.Choice;
+            }
+            if (what == "app")
+                using (var d = new AppDialog()) { if (d.ShowDialog(this) == DialogResult.OK) Add(d.Result); }
+            else if (what == "web")
+            {
+                var s = new Shortcut("web", "", "");
+                using (var d = new EditDialog(s)) if (d.ShowDialog(this) == DialogResult.OK) Add(s);
+            }
+            else if (what == "fil")
+                using (var d = new OpenFileDialog { Title = "Vælg en fil", DereferenceLinks = false })
+                { if (d.ShowDialog(this) == DialogResult.OK) AddPath(d.FileName); }
+            else
+                using (var d = new FolderBrowserDialog { Description = "Vælg en mappe" })
+                { if (d.ShowDialog(this) == DialogResult.OK) AddPath(d.SelectedPath); }
+        }
+
+        void Edit(Shortcut s)
+        {
+            using (var d = new EditDialog(s))
+                if (d.ShowDialog(this) == DialogResult.OK)
+                {
+                    if (s.Icon != null) { s.Icon.Dispose(); s.Icon = null; }
+                    ShowAll();
+                }
+        }
+
+        void Remove(Shortcut s)
+        {
+            if (MessageBox.Show(this, "Fjern \"" + s.Name + "\" fra EasyDesktop?\n\nKun genvejen fjernes, ikke selve programmet eller filerne.",
+                "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            Items.Remove(s);
+            ShowAll();
+        }
+    }
+
+    // =====================================================================
+    //  Små vinduer
+    // =====================================================================
+    class Dialog : Form
+    {
+        protected Dialog(string title, int w, int h)
+        {
+            Text = title;
+            BackColor = Ui.Bg;
+            ForeColor = Ui.Txt;
+            Font = new Font("Segoe UI", 12f);
+            AutoScaleMode = AutoScaleMode.None;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = MinimizeBox = ShowInTaskbar = false;
+            StartPosition = FormStartPosition.CenterParent;
+            ClientSize = new Size(Ui.U(w), Ui.U(h));
+        }
+
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Ui.Title(this); }
+
+        protected Label Txt(string text, int y)
+        {
+            var l = new Label { Text = text, AutoSize = true, Location = new Point(Ui.U(20), Ui.U(y)) };
+            Controls.Add(l);
+            return l;
+        }
+
+        protected TextBox Box(string text, int y)
+        {
+            var t = new TextBox { Text = text, BackColor = Ui.Card, ForeColor = Ui.Txt, BorderStyle = BorderStyle.FixedSingle };
+            t.SetBounds(Ui.U(20), Ui.U(y), ClientSize.Width - Ui.U(40), t.Height);
+            Controls.Add(t);
+            return t;
+        }
+
+        // OK til højre, Fortryd ved siden af
+        protected void Buttons(string ok, EventHandler click)
+        {
+            var o = new Btn(ok, click) { Main = true };
+            var c = new Btn("Fortryd", null) { DialogResult = DialogResult.Cancel };
+            int y = ClientSize.Height - o.Height - Ui.U(16);
+            o.Location = new Point(ClientSize.Width - o.Width - Ui.U(20), y);
+            c.Location = new Point(o.Left - c.Width - Ui.U(8), y);
+            Controls.Add(o);
+            Controls.Add(c);
+            AcceptButton = o;
+            CancelButton = c;
+        }
+    }
+
+    // Et spørgsmål med store knapper under hinanden
+    class ChoiceDialog : Dialog
+    {
+        public string Choice;
+
+        public ChoiceDialog(string title, string question, string[] names, string[] values) : base(title, 380, 68 + names.Length * 62)
+        {
+            Txt(question, 18);
+            for (int i = 0; i < names.Length; i++)
+            {
+                string value = values[i];
+                var b = new Btn(names[i], (s, e) => { Choice = value; DialogResult = DialogResult.OK; }).NoFocus();
+                b.SetBounds(Ui.U(20), Ui.U(56 + i * 62), ClientSize.Width - Ui.U(40), Ui.U(54));
+                Controls.Add(b);
+            }
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keys)
+        {
+            if (keys == Keys.Escape) { Close(); return true; }
+            return base.ProcessCmdKey(ref msg, keys);
+        }
+    }
+
+    // Tidligere udgaver af genvejene
+    class CopyDialog : Dialog
+    {
+        public List<Shortcut> Result;
+
+        public CopyDialog() : base("Hent en kopi", 480, 460)
+        {
+            Txt("Vælg en tidligere udgave", 14);
+            var lists = new List<List<Shortcut>>();
+            var box = new ListBox { BackColor = Ui.Card, ForeColor = Ui.Txt, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 13f), IntegralHeight = false };
+            box.SetBounds(Ui.U(20), Ui.U(48), ClientSize.Width - Ui.U(40), ClientSize.Height - Ui.U(48 + 76));
+            foreach (var file in Store.Copies())
+            {
+                var list = Store.Read(file);
+                DateTime t;
+                if (list == null || !DateTime.TryParseExact(Path.GetFileNameWithoutExtension(file).Substring(8), "yyyy-MM-dd HH.mm.ss",
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out t)) continue;
+                lists.Add(list);
+                box.Items.Add(t.ToString("d. MMMM yyyy 'kl.' HH:mm", CultureInfo.GetCultureInfo("da-DK")) + " (" + list.Count + " genveje)");
+            }
+            if (box.Items.Count > 0) box.SelectedIndex = 0;
+            Controls.Add(box);
+            EventHandler pick = (s, e) =>
+            {
+                if (box.SelectedIndex < 0) return;
+                Result = lists[box.SelectedIndex];
+                DialogResult = DialogResult.OK;
+            };
+            box.DoubleClick += pick;
+            Buttons("Hent", pick);
+        }
+    }
+
+    class EditDialog : Dialog
+    {
+        readonly Shortcut item;
+        readonly TextBox name, url;
+
+        public EditDialog(Shortcut s) : base(s.Name == "" ? "Tilføj hjemmeside" : "Ret genvej", 480, s.Kind == "web" ? 250 : 170)
+        {
+            item = s;
+            Txt("Navn", 14);
+            name = Box(s.Name, 42);
+            if (s.Kind == "web")
+            {
+                Txt("Adresse, for eksempel dr.dk", 92);
+                url = Box(s.Target, 120);
+            }
+            Buttons("Gem", (o, e) => Save());
+        }
+
+        void Save()
+        {
+            string n = name.Text.Trim(), target = item.Target;
+            if (url != null)
+            {
+                target = url.Text.Trim();
+                if (target.IndexOf("://") < 0) target = "https://" + target;
+                Uri u;
+                if (!Uri.TryCreate(target, UriKind.Absolute, out u) || (u.Scheme != "http" && u.Scheme != "https") || u.Host.IndexOf('.') < 0)
+                {
+                    MessageBox.Show(this, "Adressen ser ikke rigtig ud. Skriv for eksempel dr.dk", "EasyDesktop");
+                    url.Focus();
+                    return;
+                }
+                if (n == "") n = u.Host.StartsWith("www.") ? u.Host.Substring(4) : u.Host;
+            }
+            if (n == "") { name.Focus(); return; }
+            item.Name = n;
+            item.Target = target;
+            DialogResult = DialogResult.OK;
+        }
+    }
+
+    // Alle programmer fra Start-menuen
+    class AppDialog : Dialog
+    {
+        public Shortcut Result;
+        readonly List<KeyValuePair<string, string>> apps = new List<KeyValuePair<string, string>>();
+        readonly List<KeyValuePair<string, string>> shown = new List<KeyValuePair<string, string>>();
+        readonly ListBox list;
+        readonly TextBox search;
+
+        public AppDialog() : base("Vælg program", 480, 560)
+        {
+            Txt("Søg", 14);
+            search = Box("", 42);
+            list = new ListBox { BackColor = Ui.Card, ForeColor = Ui.Txt, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 13f), IntegralHeight = false };
+            list.SetBounds(Ui.U(20), Ui.U(86), ClientSize.Width - Ui.U(40), ClientSize.Height - Ui.U(86 + 76));
+            list.DoubleClick += (s, e) => Pick();
+            Controls.Add(list);
+            search.TextChanged += (s, e) => Fill();
+            search.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Down && list.SelectedIndex < list.Items.Count - 1) { list.SelectedIndex++; e.Handled = true; }
+                if (e.KeyCode == Keys.Up && list.SelectedIndex > 0) { list.SelectedIndex--; e.Handled = true; }
+            };
+            Buttons("Tilføj", (s, e) => Pick());
+            Cursor.Current = Cursors.WaitCursor;
+            try { Read(); }
+            catch (Exception ex) { list.Items.Add("Listen kunne ikke hentes: " + ex.Message); return; }
+            Fill();
+        }
+
+        static object Get(object o, string name, BindingFlags how, params object[] args)
+        {
+            return o.GetType().InvokeMember(name, how, null, o, args);
+        }
+
+        void Read()
+        {
+            object shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
+            object folder = Get(shell, "NameSpace", BindingFlags.InvokeMethod, "shell:AppsFolder");
+            object all = Get(folder, "Items", BindingFlags.InvokeMethod);
+            int count = (int)Get(all, "Count", BindingFlags.GetProperty);
+            for (int i = 0; i < count; i++)
+            {
+                object it = Get(all, "Item", BindingFlags.InvokeMethod, i);
+                if (it == null) continue;
+                apps.Add(new KeyValuePair<string, string>((string)Get(it, "Name", BindingFlags.GetProperty), (string)Get(it, "Path", BindingFlags.GetProperty)));
+            }
+            apps.Sort((a, b) => string.Compare(a.Key, b.Key, StringComparison.CurrentCultureIgnoreCase));
+        }
+
+        void Fill()
+        {
+            shown.Clear();
+            shown.AddRange(apps.Where(a => a.Key.IndexOf(search.Text.Trim(), StringComparison.CurrentCultureIgnoreCase) >= 0));
+            list.BeginUpdate();
+            list.Items.Clear();
+            foreach (var a in shown) list.Items.Add(a.Key);
+            if (list.Items.Count > 0) list.SelectedIndex = 0;
+            list.EndUpdate();
+        }
+
+        void Pick()
+        {
+            int i = list.SelectedIndex;
+            if (i < 0 || i >= shown.Count) return;
+            Result = new Shortcut("app", shown[i].Key, shown[i].Value);
+            DialogResult = DialogResult.OK;
+        }
+    }
+}
