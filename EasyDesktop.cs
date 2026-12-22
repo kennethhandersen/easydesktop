@@ -25,14 +25,14 @@ using Microsoft.Win32;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.2.1.0")]
+[assembly: AssemblyFileVersion("1.2.1.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.2.0";
+        public const string Version = "1.2.1";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -544,13 +544,16 @@ namespace EasyDesktop
                 .Where(File.Exists).Take(1).ToArray();
         }
 
-        // Er der flere billeder, skiftes der hver time
+        // Der begyndes altid med det første billede (efter filnavn). Er der flere, skiftes der hver time.
+        static DateTime pictureStart = DateTime.UtcNow;
+        public static int PictureStep { get { return Math.Max(0, (int)(DateTime.UtcNow - pictureStart).TotalHours); } }
+        public static void RestartPictures() { pictureStart = DateTime.UtcNow; }
+
         public static string PictureNow()
         {
             var files = PictureFiles();
             if (files.Length == 0) return "";
-            var now = DateTime.Now;
-            return files[(int)((now.Date.Ticks / TimeSpan.TicksPerDay * 24 + now.Hour) % files.Length)];
+            return files[PictureStep % files.Length];
         }
 
         public static Image LoadPicture(string file)
@@ -563,6 +566,7 @@ namespace EasyDesktop
         // Kopierer billederne, så de bliver, selv om originalerne flyttes
         public static void SetPictures(string[] files)
         {
+            files = files.OrderBy(f => Path.GetFileName(f), StringComparer.CurrentCultureIgnoreCase).ToArray();
             string temp = PictureDir + ".ny";
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
             Directory.CreateDirectory(temp);
@@ -1115,7 +1119,7 @@ namespace EasyDesktop
         Image picture;
         string pictureFile = "";
         string backKey = "";
-        int pictureHour = -1;
+        int pictureStep = -1;
 
         List<Shortcut> Items { get { return board.Items; } }
 
@@ -1204,7 +1208,7 @@ namespace EasyDesktop
             if (clock.Text != t) clock.Text = t;
             d = char.ToUpper(d[0]) + d.Substring(1);
             if (date.Text != d) date.Text = d;
-            if (DateTime.Now.Hour != pictureHour) { pictureHour = DateTime.Now.Hour; UsePicture(); }
+            if (Store.PictureStep != pictureStep) { pictureStep = Store.PictureStep; UsePicture(); }
         }
 
         void PlaceButtons()
@@ -1281,6 +1285,8 @@ namespace EasyDesktop
                 Browser.CloseAll();
             }
             board.Reset(Store.Load());
+            Store.RestartPictures();
+            UsePicture();
             scroll.AutoScrollPosition = Point.Empty;
             SetEditing(false);
         }
@@ -1305,6 +1311,7 @@ namespace EasyDesktop
                     if (d.ShowDialog(this) != DialogResult.OK) return;
                     if (d.Choice == "vælg" && f.ShowDialog(this) != DialogResult.OK) return;
                     Store.SetPictures(d.Choice == "vælg" ? f.FileNames : new string[0]);
+                    Store.RestartPictures();
                     pictureFile = "";
                     UsePicture();
                     ShowAll();
