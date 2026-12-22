@@ -21,14 +21,14 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("EasyDesktop")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyFileVersion("1.1.1.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.1.0";
+        public const string Version = "1.1.1";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -244,7 +244,7 @@ namespace EasyDesktop
             return new List<Shortcut>
             {
                 new Shortcut("web", "Internet", "https://www.google.dk"),
-                new Shortcut("web", "Mail", "https://mail.google.com"),
+                new Shortcut("web", "Mail", "https://outlook.live.com/mail/"),
                 new Shortcut("mappe", "Billeder", "shell:My Pictures"),
                 new Shortcut("mappe", "Dokumenter", "shell:Personal")
             };
