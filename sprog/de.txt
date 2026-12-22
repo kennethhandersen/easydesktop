@@ -66,6 +66,11 @@ Fjern "{0}" fra EasyDesktop?\n\nKun genvejen fjernes, ikke selve programmet elle
 Hjælp => Hilfe
 Klik på et felt for at åbne det.\n\nStart forfra lukker de sider, programmet har åbnet, og henter det sidst gemte.\n\nCtrl+Shift+T åbner Tilpas. Her kan du tilføje, rette, flytte og fjerne felter og vælge baggrund og sprog. Slut med Gem og lås.\n\nCtrl+Shift+Q lukker programmet. => Klicken Sie auf eine Kachel, um sie zu öffnen.\n\nNeu beginnen schließt die Seiten, die das Programm geöffnet hat, und stellt den zuletzt gespeicherten Stand wieder her.\n\nStrg+Umschalt+T öffnet die Bearbeitung. Dort können Sie Kacheln hinzufügen, ändern, verschieben und entfernen sowie Hintergrund und Sprache wählen. Schließen Sie mit Speichern und sperren ab.\n\nStrg+Umschalt+Q beendet das Programm.
 Luk => Schließen
+Vælg en mappe med billeder => Ordner mit Bildern wählen
+10 billeder ad gangen, også fra undermapper. Der skiftes hvert kvarter. => 10 Bilder auf einmal, auch aus Unterordnern. Gewechselt wird alle 15 Minuten.
+Samme baggrund som Windows => Gleicher Hintergrund wie Windows
+Windows har ikke noget baggrundsbillede lige nu. Vælg et under Indstillinger, Tilpasning, Baggrund. Windows-spotlight viser forskellige steder i verden. => Windows hat zurzeit kein Hintergrundbild. Wählen Sie eines unter Einstellungen, Personalisierung, Hintergrund. Windows-Blickpunkt zeigt verschiedene Orte der Welt.
+Der er ingen billeder i mappen, som kan vises. => Der Ordner enthält keine Bilder, die angezeigt werden können.
 Backup => Sicherung
 Gem en backup => Sicherung speichern
 Hent en backup => Sicherung laden

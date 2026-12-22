@@ -36,6 +36,8 @@ The **?** button in the editing view shows help and the version.
 
 - **Favourites:** Choose **Add → Favourites together in one tile**. A click shows them large in the middle of the screen, up to 4 x 4. You can make several, for example News, Sport and Bank.
 - **Icons:** The tile named **Internet** shows the browser's icon, and the mail tile opens the installed Outlook (Gmail if there is none). Other websites fetch their own logo from the site. You can choose another icon with **Edit → Choose icon**, or put for example `internet.png` in a folder called `ikoner` next to the program.
+- **Background from a folder:** Choose **Background → Choose a folder of pictures**. The program makes a collage of 10 pictures at a time, subfolders included, and takes the next 10 every 15 minutes. The pictures stay in the folder, so they are not part of a backup.
+- **Same background as Windows:** Follows the Windows desktop. With Windows spotlight it changes between the places Windows has downloaded, every 15 minutes.
 - **Background:** With several pictures, the program always begins with the first by file name.
 - **Updates:** The program looks for a new version here on GitHub shortly after start and every six hours. If there is one, the button for it is highlighted in the editing view, so daily use is never disturbed. You install it yourself with **Get version** in the editing view, or by running `Opdater.bat`. Your shortcuts are not touched.
 - **Backup:** The button in the editing view saves everything in one ZIP file, which can also be restored on another PC. It can also bring back an earlier version or open the folder with the files.

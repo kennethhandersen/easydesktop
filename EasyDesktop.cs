@@ -27,14 +27,14 @@ using Microsoft.Win32;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
-[assembly: AssemblyVersion("1.7.0.0")]
-[assembly: AssemblyFileVersion("1.7.0.0")]
+[assembly: AssemblyVersion("1.8.0.0")]
+[assembly: AssemblyFileVersion("1.8.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.7.0";
+        public const string Version = "1.8.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -575,6 +575,206 @@ namespace EasyDesktop
         }
     }
 
+    // Laver en collage af 10 billeder ad gangen fra en mappe (og dens undermapper)
+    static class Collage
+    {
+        const int PerPage = 10;
+        static readonly string[] Types = { ".jpg", ".jpeg", ".png", ".bmp", ".heic" };
+
+        // En ny side hvert kvarter
+        public static int Page { get { return (int)(DateTime.UtcNow.Ticks / (15 * TimeSpan.TicksPerMinute)); } }
+
+        // Kører i baggrunden. done får null, hvis der ikke er nogen billeder, der kan vises.
+        public static void Make(string folder, int page, Size size, int top, int bottom, Control ui, Action<Image> done)
+        {
+            var t = new Thread(() =>
+            {
+                Image result = null;
+                try { result = Draw(folder, page, size, top, bottom); } catch { }
+                try { ui.BeginInvoke((MethodInvoker)delegate { done(result); }); }
+                catch (InvalidOperationException) { }
+            });
+            t.IsBackground = true;
+            t.SetApartmentState(ApartmentState.STA);    // Windows' miniaturer kræver det
+            t.Start();
+        }
+
+        static void Find(string dir, List<string> files, int depth)
+        {
+            try
+            {
+                files.AddRange(Directory.GetFiles(dir).Where(f => Types.Contains(Path.GetExtension(f).ToLowerInvariant())));
+                if (depth < 6) foreach (var d in Directory.GetDirectories(dir)) if (files.Count < 20000) Find(d, files, depth + 1);
+            }
+            catch { }     // en mappe, der ikke må læses, springes over
+        }
+
+        // Blander billederne, men ens hver gang, så alle kommer med, før de første kommer igen
+        static uint Mix(string name)
+        {
+            uint h = 2166136261;
+            foreach (char c in name) h = unchecked((h ^ c) * 16777619);
+            return unchecked(h * 2654435761);
+        }
+
+        static Image Draw(string folder, int page, Size size, int top, int bottom)
+        {
+            var files = new List<string>();
+            Find(folder, files, 0);
+            if (files.Count == 0 || size.Width < 200 || size.Height - top - bottom < 100) return null;
+            files = files.OrderBy(f => Mix(f.Substring(folder.Length))).ToList();
+
+            var pics = new List<Image>();
+            try
+            {
+                int want = Math.Min(PerPage, files.Count), start = (int)((long)page * PerPage % files.Count);
+                // Er der et billede, der ikke kan læses, tages det næste i stedet
+                for (int i = 0; i < Math.Min(files.Count, 40) && pics.Count < want; i++)
+                {
+                    var img = Load(files[(start + i) % files.Count], size.Width / 3);
+                    if (img != null) pics.Add(img);
+                }
+                if (pics.Count == 0) return null;
+
+                int rows = pics.Count < 4 ? 1 : 2, cols = (pics.Count + rows - 1) / rows, gap = Ui.U(12);
+                float w = (size.Width - gap * (cols + 1f)) / cols, h = (size.Height - top - bottom - gap * (rows + 1f)) / rows;
+                var bmp = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    Blur(g, pics[0], size);
+                    for (int i = 0; i < pics.Count; i++)
+                    {
+                        int row = i / cols, inRow = Math.Min(cols, pics.Count - row * cols);
+                        float left = (size.Width - inRow * w - (inRow - 1) * gap) / 2;
+                        Put(g, pics[i], new RectangleF(left + i % cols * (w + gap), top + gap + row * (h + gap), w, h));
+                    }
+                }
+                return bmp;
+            }
+            finally { foreach (var p in pics) p.Dispose(); }
+        }
+
+        static Image Load(string file, int size)
+        {
+            try
+            {
+                var small = Icons.Thumbnail(file, size);
+                if (Math.Max(small.Width, small.Height) >= size / 2) return small;
+                small.Dispose();
+            }
+            catch { }
+            try
+            {
+                using (var img = Image.FromStream(new MemoryStream(File.ReadAllBytes(file))))
+                {
+                    float k = Math.Min(1f, (float)size * 1.5f / Math.Max(img.Width, img.Height));
+                    var bmp = new Bitmap(Math.Max(1, (int)(img.Width * k)), Math.Max(1, (int)(img.Height * k)), PixelFormat.Format32bppPArgb);
+                    using (var g = Graphics.FromImage(bmp))
+                    {
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.DrawImage(img, 0, 0, bmp.Width, bmp.Height);
+                    }
+                    // Telefoner gemmer ofte billedet liggende sammen med en besked om, hvordan det skal vendes
+                    if (img.PropertyIdList.Contains(0x112))
+                        switch (img.GetPropertyItem(0x112).Value[0])
+                        {
+                            case 3: bmp.RotateFlip(RotateFlipType.Rotate180FlipNone); break;
+                            case 6: bmp.RotateFlip(RotateFlipType.Rotate90FlipNone); break;
+                            case 8: bmp.RotateFlip(RotateFlipType.Rotate270FlipNone); break;
+                        }
+                    return bmp;
+                }
+            }
+            catch { return null; }
+        }
+
+        static Bitmap Resize(Image img, int w, int h)
+        {
+            var b = new Bitmap(w, h);
+            using (var g = Graphics.FromImage(b)) { g.InterpolationMode = InterpolationMode.HighQualityBilinear; g.DrawImage(img, -1, -1, w + 2, h + 2); }
+            return b;
+        }
+
+        // Et stærkt sløret og mørkt udsnit bag billederne
+        static void Blur(Graphics g, Image img, Size size)
+        {
+            // Gøres større i flere trin, så overgangene bliver bløde
+            var now = Resize(img, 12, 7);
+            foreach (int w in new[] { 24, 48, 96, 192, 384 }) { var next = Resize(now, w, w * 9 / 16); now.Dispose(); now = next; }
+            using (now) g.DrawImage(now, -size.Width / 8, -size.Height / 8, size.Width * 5 / 4, size.Height * 5 / 4);
+            using (var b = new SolidBrush(Color.FromArgb(130, 0, 0, 0))) g.FillRectangle(b, 0, 0, size.Width, size.Height);
+        }
+
+        // Fylder feltet ud. På høje billeder beholdes mest af toppen, for der er ansigterne som regel.
+        static void Put(Graphics g, Image img, RectangleF r)
+        {
+            float k = Math.Max(r.Width / img.Width, r.Height / img.Height), w = img.Width * k, h = img.Height * k;
+            using (var path = Ui.Round(r, Ui.U(14)))
+            using (var brush = new TextureBrush(img, WrapMode.Clamp))
+            {
+                brush.TranslateTransform(r.X - (w - r.Width) / 2, r.Y - (h - r.Height) * 0.3f);
+                brush.ScaleTransform(k, k);
+                g.FillPath(brush, path);
+            }
+        }
+    }
+
+    // Det baggrundsbillede, Windows selv viser. Er det Windows-spotlight, skiftes der mellem
+    // de steder, som Windows har hentet; ellers følger det bare med skrivebordet.
+    static class WindowsPicture
+    {
+        public const string Choice = "windows:";
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern bool SystemParametersInfo(int action, int size, StringBuilder path, int flags);
+
+        static string[] places = new string[0];
+        static int placesPage = -1;
+
+        public static string Now(int page)
+        {
+            string current = "";
+            try
+            {
+                var b = new StringBuilder(1024);
+                if (SystemParametersInfo(0x73, b.Capacity, b, 0)) current = b.ToString();    // 0x73 = hent skrivebordets baggrund
+            }
+            catch { }
+
+            int i = current.IndexOf("\\IrisService\\", StringComparison.OrdinalIgnoreCase);
+            if (i > 0)
+            {
+                if (placesPage != page) { placesPage = page; places = Places(current.Substring(0, i + 12)); }
+                if (places.Length > 0) return places[page % places.Length];
+            }
+            if (current != "" && File.Exists(current)) return current;
+            string copy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Themes\TranscodedWallpaper");
+            return current != "" && File.Exists(copy) ? copy : "";
+        }
+
+        static string[] Places(string dir)
+        {
+            try
+            {
+                return Directory.GetFiles(dir, "*.jpg", SearchOption.AllDirectories).OrderByDescending(File.GetLastWriteTimeUtc).Take(20).Where(IsWide).ToArray();
+            }
+            catch { return new string[0]; }
+        }
+
+        // De høje udgaver til telefoner og de små sorteres fra
+        static bool IsWide(string file)
+        {
+            try
+            {
+                using (var f = File.OpenRead(file))
+                using (var img = Image.FromStream(f, false, false)) return img.Width >= 1600 && img.Width > img.Height;
+            }
+            catch { return false; }
+        }
+    }
+
     // Ser efter en ny version i repoet. Versionen læses direkte i kildefilen på main,
     // så den altid passer til det, Opdater.bat henter. Uden net, eller hvis repoet er privat, sker der intet.
     static class Updates
@@ -619,12 +819,13 @@ namespace EasyDesktop
 
         public static int TileSize;         // 0 lille, 1 mellem, 2 stor
         public static bool Dark, FullScreen;
+        public static string PictureFolder = "";    // en mappe, der laves collager af
         public static string Lang = "";     // tom = samme sprog som Windows
         public static bool IsNew { get { return !File.Exists(ListFile) && Copies().Length == 0; } }
 
         public static List<Shortcut> Load()
         {
-            TileSize = 1; Dark = false; FullScreen = true; Lang = "";
+            TileSize = 1; Dark = false; FullScreen = true; Lang = ""; PictureFolder = "";
             try
             {
                 if (File.Exists(SettingsFile))
@@ -634,6 +835,7 @@ namespace EasyDesktop
                         if (line.StartsWith("stoerrelse=") && int.TryParse(line.Substring(11), out n)) TileSize = Math.Max(0, Math.Min(2, n));
                         if (line.StartsWith("moerk=")) Dark = line.Substring(6) == "1";
                         if (line.StartsWith("fuldskaerm=")) FullScreen = line.Substring(11) == "1";
+                        if (line.StartsWith("mappe=")) PictureFolder = line.Substring(6).Trim();
                         if (line.StartsWith("sprog=")) Lang = line.Substring(6).Trim();
                     }
             }
@@ -714,7 +916,7 @@ namespace EasyDesktop
                 if (File.Exists(ListFile)) File.Delete(ListFile);
                 File.Move(temp, ListFile);
                 File.WriteAllText(SettingsFile, "stoerrelse=" + TileSize + "\r\nmoerk=" + (Dark ? "1" : "0") +
-                    "\r\nfuldskaerm=" + (FullScreen ? "1" : "0") + "\r\nsprog=" + Lang + "\r\n", new UTF8Encoding(false));
+                    "\r\nfuldskaerm=" + (FullScreen ? "1" : "0") + "\r\nsprog=" + Lang + "\r\nmappe=" + PictureFolder + "\r\n", new UTF8Encoding(false));
                 return true;
             }
             catch (Exception ex)
@@ -750,6 +952,7 @@ namespace EasyDesktop
 
         public static string PictureNow()
         {
+            if (PictureFolder == WindowsPicture.Choice) return WindowsPicture.Now(Collage.Page);
             var files = PictureFiles();
             if (files.Length == 0) return "";
             return files[PictureStep % files.Length];
@@ -1084,13 +1287,18 @@ namespace EasyDesktop
             return Letter(s, size);
         }
 
-        static Image FromShell(string path, int size)
+        // Windows' eget miniaturebillede: hurtigt, vendt rigtigt, og kan også vise iPhone-billeder, hvis Windows kan
+        public static Image Thumbnail(string file, int size) { return FromShell(file, size, 9); }     // 8 = kun miniature, 1 = må være større
+
+        static Image FromShell(string path, int size) { return FromShell(path, size, 4); }    // 4 = kun ikon
+
+        static Image FromShell(string path, int size, int flags)
         {
             var iid = typeof(IShellItemImageFactory).GUID;
             IShellItemImageFactory item;
             SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out item);
             IntPtr h;
-            int hr = item.GetImage(new SIZE { W = size, H = size }, 4, out h);    // 4 = kun ikon
+            int hr = item.GetImage(new SIZE { W = size, H = size }, flags, out h);
             Marshal.ReleaseComObject(item);
             if (hr != 0) throw new Exception("Intet ikon");
             try
@@ -1207,6 +1415,9 @@ namespace EasyDesktop
 
         int Count { get { return Items.Count + (Editing ? 1 : 0); } }
         int Columns { get { return Math.Max(1, (Width - Gap) / (W + Gap)); } }
+
+        // Højden af én række felter til daglig
+        public int RowHeight { get { return Ui.U(new[] { 160, 205, 265 }[Store.TileSize]) + Gap; } }
 
         public int NeededHeight { get { int rows, used; Slot(-1, out rows, out used); return Gap + rows * (H + Gap); } }
 
@@ -1588,6 +1799,7 @@ namespace EasyDesktop
         string pictureFile = "";
         string backKey = "";
         int pictureStep = -1;
+        string noPictures = "";     // en mappe uden brugbare billeder; prøv ikke igen og igen
 
         List<Shortcut> Items { get { return board.Items; } }
 
@@ -1654,7 +1866,7 @@ namespace EasyDesktop
             DragEnter += (s, e) => { if (board.Editing && e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
             DragDrop += (s, e) => { if (board.Editing) foreach (var f in (string[])e.Data.GetData(DataFormats.FileDrop)) AddPath(f); };
             Tick();
-            Shown += (s, e) => board.FetchNews();
+            Shown += (s, e) => { board.FetchNews(); UsePicture(); };
             SetEditing(isNew);      // første gang er der noget at sætte op; ellers altid låst
         }
 
@@ -1683,7 +1895,7 @@ namespace EasyDesktop
             if (clock.Text != t) clock.Text = t;
             d = char.ToUpper(d[0]) + d.Substring(1);
             if (date.Text != d) date.Text = d;
-            if (Store.PictureStep != pictureStep) { pictureStep = Store.PictureStep; UsePicture(); }
+            if (Collage.Page != pictureStep) { pictureStep = Collage.Page; UsePicture(); }
         }
 
         void PlaceButtons()
@@ -1706,6 +1918,7 @@ namespace EasyDesktop
                 Ui.MakeBack(this, picture, scroll.Top);
                 Invalidate(true);
             }
+            UseFolder();    // laver kun en ny collage, hvis vinduet eller felterne har fået en anden størrelse
             board.Location = new Point(0, scroll.AutoScrollPosition.Y);
             // Gør plads til rullebjælken på forhånd, så der ikke også kommer en vandret
             board.Width = scroll.Width;
@@ -1777,12 +1990,44 @@ namespace EasyDesktop
             SetEditing(false);
         }
 
+        // Collage af en mappe. Laves i baggrunden, og det gamle billede bliver stående imens.
+        // Giver false, hvis der ikke er valgt en mappe, eller den ikke kan findes (fx en USB-nøgle, der er taget ud).
+        bool UseFolder()
+        {
+            string folder = Store.PictureFolder;
+            if (folder == "" || folder == WindowsPicture.Choice || noPictures == folder || !Directory.Exists(folder)) return false;
+            if (!IsHandleCreated || WindowState == FormWindowState.Minimized) return true;
+            var size = ClientSize;
+            int bottom = board.RowHeight;
+            string key = "mappe|" + folder + "|" + Collage.Page + "|" + size + "|" + bottom;
+            if (key == pictureFile) return true;
+            pictureFile = key;
+            Collage.Make(folder, Collage.Page, size, top.Height, bottom, this, img =>
+            {
+                if (pictureFile != key) { if (img != null) img.Dispose(); return; }     // der er valgt noget andet imens
+                if (img == null)
+                {
+                    noPictures = folder;
+                    if (board.Editing) MessageBox.Show(this, L.T("Der er ingen billeder i mappen, som kan vises."), "EasyDesktop");
+                    UsePicture();
+                    return;
+                }
+                if (picture != null) picture.Dispose();
+                picture = img;
+                backKey = "";
+                FitBoard();
+            });
+            return true;
+        }
+
         void UsePicture()
         {
+            if (UseFolder()) return;
             string file = Store.PictureNow();
-            if (file == pictureFile && picture != null) return;
+            string key = file == "" ? "" : file + "|" + File.GetLastWriteTimeUtc(file).Ticks;     // samme fil kan få nyt indhold
+            if (key == pictureFile && picture != null) return;
             if (picture != null) { picture.Dispose(); picture = null; }
-            pictureFile = file;
+            pictureFile = key;
             picture = Store.LoadPicture(file);
             backKey = "";
             if (IsHandleCreated) FitBoard();
@@ -1790,12 +2035,38 @@ namespace EasyDesktop
 
         void PickPicture()
         {
-            using (var d = new ChoiceDialog(L.T("Baggrund"), L.T("Hvad skal være i baggrunden?"), new[] { L.T("Vælg et eller flere billeder"), L.T("Fjern mine billeder") }, new[] { "vælg", "fjern" }))
+            using (var d = new ChoiceDialog(L.T("Baggrund"), L.T("Hvad skal være i baggrunden?"), 
+                new[] { L.T("Vælg et eller flere billeder"), L.T("Vælg en mappe med billeder"), L.T("Samme baggrund som Windows"), L.T("Fjern mine billeder") }, new[] { "vælg", "mappe", "windows", "fjern" }))
             using (var f = new OpenFileDialog { Title = L.T("Vælg et eller flere billeder"), Multiselect = true, Filter = L.T("Billeder") + "|*.jpg;*.jpeg;*.png;*.bmp" })
                 try
                 {
                     if (d.ShowDialog(this) != DialogResult.OK) return;
                     if (d.Choice == "vælg" && f.ShowDialog(this) != DialogResult.OK) return;
+                    noPictures = "";
+                    if (d.Choice == "mappe")
+                    {
+                        using (var m = new FolderBrowserDialog { Description = L.T("10 billeder ad gangen, også fra undermapper. Der skiftes hvert kvarter."), SelectedPath = Store.PictureFolder == WindowsPicture.Choice ? "" : Store.PictureFolder })
+                        {
+                            if (m.ShowDialog(this) != DialogResult.OK) return;
+                            Store.PictureFolder = m.SelectedPath;
+                        }
+                        UsePicture();
+                        return;
+                    }
+                    if (d.Choice == "windows")
+                    {
+                        if (WindowsPicture.Now(Collage.Page) == "")
+                        {
+                            MessageBox.Show(this, L.T("Windows har ikke noget baggrundsbillede lige nu. Vælg et under Indstillinger, Tilpasning, Baggrund. Windows-spotlight viser forskellige steder i verden."), "EasyDesktop");
+                            return;
+                        }
+                        Store.PictureFolder = WindowsPicture.Choice;
+                        pictureFile = "";
+                        UsePicture();
+                        ShowAll();
+                        return;
+                    }
+                    Store.PictureFolder = "";
                     Store.SetPictures(d.Choice == "vælg" ? f.FileNames : new string[0]);
                     Store.RestartPictures();
                     pictureFile = "";
