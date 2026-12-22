@@ -4,7 +4,7 @@ set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
 if not exist "%CSC%" set CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe
 
 rem Byg foerst til en ny fil, saa den gamle version bliver, hvis noget gaar galt
-"%CSC%" /nologo /target:winexe /optimize /codepage:65001 /win32icon:easydesktop.ico /out:EasyDesktop.ny.exe EasyDesktop.cs
+"%CSC%" /nologo /target:winexe /optimize /codepage:65001 /r:System.IO.Compression.dll /win32icon:easydesktop.ico /out:EasyDesktop.ny.exe EasyDesktop.cs
 if errorlevel 1 (
   echo.
   echo Noget gik galt - se fejlen ovenfor. / Something went wrong - see the error above.

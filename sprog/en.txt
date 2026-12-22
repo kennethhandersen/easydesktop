@@ -66,6 +66,15 @@ Fjern "{0}" fra EasyDesktop?\n\nKun genvejen fjernes, ikke selve programmet elle
 Hjælp => Help
 Klik på et felt for at åbne det.\n\nStart forfra lukker de sider, programmet har åbnet, og henter det sidst gemte.\n\nCtrl+Shift+T åbner Tilpas. Her kan du tilføje, rette, flytte og fjerne felter og vælge baggrund og sprog. Slut med Gem og lås.\n\nCtrl+Shift+Q lukker programmet. => Click a tile to open it.\n\nStart over closes the pages the program has opened and brings back what was last saved.\n\nCtrl+Shift+T opens the editing view. There you can add, edit, move and remove tiles and choose background and language. Finish with Save and lock.\n\nCtrl+Shift+Q closes the program.
 Luk => Close
+Backup => Backup
+Gem en backup => Save a backup
+Hent en backup => Restore a backup
+Gå tilbage til en tidligere udgave => Go back to an earlier version
+Åbn mappen med filerne => Open the folder with the files
+Backuppen er gemt. Den indeholder genveje, ikoner, baggrund og indstillinger, men ingen adgangskoder. => The backup is saved. It holds shortcuts, icons, background and settings, but no passwords.
+Erstat det, der er her nu, med backuppen? => Replace what is here now with the backup?
+Filen er ikke en backup fra EasyDesktop. => The file is not a backup from EasyDesktop.
+Det lykkedes ikke. => It did not work.
 Nyheder eller sport => News or sport
 Hvor skal overskrifterne komme fra? => Where should the headlines come from?
 En anden side (RSS) => Another site (RSS)

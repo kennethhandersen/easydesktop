@@ -38,6 +38,7 @@ Knappen **?** i Tilpas viser hjælp og version.
 - **Ikoner:** Feltet, der hedder **Internet**, viser browserens ikon, og mailfeltet åbner det Outlook, der er installeret (Gmail, hvis der ikke er et). Andre hjemmesider henter deres logo fra siden selv. Et andet ikon vælges med **Ret → Vælg ikon**, eller ved at lægge for eksempel `internet.png` i en mappe, der hedder `ikoner`, ved siden af programmet.
 - **Baggrund:** Er der flere billeder, begyndes der altid med det første efter filnavn. Med et billede bagved står felterne i bunden.
 - **Opdateringer:** Programmet ser efter en ny version her på GitHub kort efter start og hver sjette time. Er der en, bliver knappen til den fremhævet i Tilpas, så den daglige brug ikke forstyrres. Den hentes først, når man selv trykker på **Hent version** i Tilpas eller kører `Opdater.bat`. Genvejene bliver ikke rørt.
+- **Backup:** Knappen i Tilpas gemmer det hele i én zip-fil, som også kan hentes på en anden pc. Den kan også gå tilbage til en tidligere udgave eller åbne mappen med filerne.
 - **Dine data** ligger i `%AppData%\EasyDesktop` og sendes ingen steder hen.
 
 ## Oversæt den

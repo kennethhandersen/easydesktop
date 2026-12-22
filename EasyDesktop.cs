@@ -13,6 +13,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Reflection;
@@ -26,14 +27,14 @@ using Microsoft.Win32;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
-[assembly: AssemblyVersion("1.6.1.0")]
-[assembly: AssemblyFileVersion("1.6.1.0")]
+[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyFileVersion("1.7.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.6.1";
+        public const string Version = "1.7.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -795,6 +796,82 @@ namespace EasyDesktop
             return copy;
         }
 
+        // ---------- Backup: alt i én zip-fil, som også kan hentes på en anden pc ----------
+
+        static readonly string[] BackupDirs = { "Baggrunde", "Ikoner", "Genveje" };
+
+        public static void Backup(string file)
+        {
+            string temp = file + ".ny";
+            using (var zip = new ZipArchive(File.Create(temp), ZipArchiveMode.Create))
+            {
+                foreach (var f in new[] { ListFile, SettingsFile }) if (File.Exists(f)) Put(zip, f, Path.GetFileName(f));
+                foreach (var d in BackupDirs)
+                    if (Directory.Exists(Path.Combine(Dir, d)))
+                        foreach (var f in Directory.GetFiles(Path.Combine(Dir, d))) Put(zip, f, d + "/" + Path.GetFileName(f));
+                if (File.Exists(OldPicture)) Put(zip, OldPicture, "Baggrunde/000.jpg");
+            }
+            if (File.Exists(file)) File.Delete(file);
+            File.Move(temp, file);
+        }
+
+        static void Put(ZipArchive zip, string file, string name)
+        {
+            using (var to = zip.CreateEntry(name).Open()) { var b = File.ReadAllBytes(file); to.Write(b, 0, b.Length); }
+        }
+
+        // Henter en backup (zip) eller bare en liste med genveje (txt). Giver false, hvis filen ikke er en af delene.
+        public static bool Restore(string file)
+        {
+            bool zipped = Path.GetExtension(file).ToLowerInvariant() == ".zip";
+            string temp = Path.Combine(Dir, "Henter");
+            if (Directory.Exists(temp)) Directory.Delete(temp, true);
+            Directory.CreateDirectory(temp);
+            try
+            {
+                // Pak først ud ved siden af, og tag kun de filer og mapper, der hører til
+                if (!zipped) File.Copy(file, Path.Combine(temp, "genveje.txt"));
+                else using (var zip = new ZipArchive(File.OpenRead(file), ZipArchiveMode.Read))
+                    foreach (var e in zip.Entries)
+                    {
+                        var part = e.FullName.Replace('\\', '/').Split('/');
+                        string to = null;
+                        if (part.Length == 1 && (part[0] == "genveje.txt" || part[0] == "indstillinger.txt")) to = Path.Combine(temp, part[0]);
+                        if (part.Length == 2 && BackupDirs.Contains(part[0]) && part[1] != "" && part[1] == Path.GetFileName(part[1]) && part[1] != "..")
+                            to = Path.Combine(temp, part[0], part[1]);
+                        if (to == null) continue;
+                        Directory.CreateDirectory(Path.GetDirectoryName(to));
+                        using (var from = e.Open()) using (var o = File.Create(to)) from.CopyTo(o);
+                    }
+
+                var list = Read(Path.Combine(temp, "genveje.txt"));
+                if (list == null) return false;
+
+                // Kopierede genvejsfiler ligger i en anden brugers mappe, hvis backuppen er fra en anden pc
+                foreach (var s in Shortcut.Flat(list))
+                {
+                    var m = Regex.Match(s.Target, @"\\EasyDesktop\\Genveje\\([^\\]+)$");
+                    if (m.Success) s.Target = Path.Combine(Dir, "Genveje", m.Groups[1].Value);
+                }
+                if (zipped)
+                {
+                    foreach (var d in BackupDirs)
+                    {
+                        string from = Path.Combine(temp, d), to = Path.Combine(Dir, d);
+                        if (d != "Genveje" && Directory.Exists(to)) Directory.Delete(to, true);     // gamle kopier bruger stadig filerne i Genveje
+                        if (!Directory.Exists(from)) continue;
+                        Directory.CreateDirectory(to);
+                        foreach (var f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
+                    }
+                    File.Delete(OldPicture);
+                    string settings = Path.Combine(temp, "indstillinger.txt");
+                    if (File.Exists(settings)) { File.Copy(settings, SettingsFile, true); Load(); }
+                }
+                return Save(list);
+            }
+            finally { Directory.Delete(temp, true); }
+        }
+
         public static bool AutoStart
         {
             get
@@ -1543,7 +1620,7 @@ namespace EasyDesktop
             fullBtn = new Btn("", (s, e) => { Store.FullScreen = !Store.FullScreen; ShowAll(); }).NoFocus();
             autoBtn = new Btn("", (s, e) => ToggleAuto()).NoFocus();
             picBtn = new Btn(L.T("Baggrund"), (s, e) => PickPicture()).NoFocus();
-            copyBtn = new Btn(L.T("Hent en kopi"), (s, e) => PickCopy()).NoFocus();
+            copyBtn = new Btn(L.T("Backup"), (s, e) => Backup()).NoFocus();
             updateBtn = new Btn(L.T("Hent ny version"), (s, e) => RunUpdate()).NoFocus();
             closeBtn = new Btn(L.T("Luk programmet"), (s, e) => Quit()).NoFocus();
             langBtn = new Btn("", (s, e) => PickLanguage()).NoFocus();
@@ -1648,7 +1725,7 @@ namespace EasyDesktop
             doneBtn.Text = L.T("Gem og lås");
             overBtn.Text = L.T(board.Editing ? "Fortryd alt" : L.T("Start forfra"));
             picBtn.Text = L.T("Baggrund");
-            copyBtn.Text = L.T("Hent en kopi");
+            copyBtn.Text = L.T("Backup");
             ShowUpdate();
             closeBtn.Text = L.T("Luk programmet");
             langBtn.Text = L.T("Sprog: {0}", L.Name);
@@ -1748,6 +1825,49 @@ namespace EasyDesktop
                     L.Use(d.Choice);
                     ShowAll();
                 }
+        }
+
+        void Backup()
+        {
+            string what;
+            using (var d = new ChoiceDialog(L.T("Backup"), L.T("Hvad vil du?"),
+                new[] { L.T("Gem en backup"), L.T("Hent en backup"), L.T("Gå tilbage til en tidligere udgave"), L.T("Åbn mappen med filerne") },
+                new[] { "gem", "hent", "kopi", "mappe" }))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                what = d.Choice;
+            }
+            try
+            {
+                if (what == "kopi") PickCopy();
+                else if (what == "mappe")
+                {
+                    Directory.CreateDirectory(Store.Dir);
+                    Process.Start("explorer.exe", "\"" + Store.Dir + "\"");
+                }
+                else if (what == "gem")
+                    using (var f = new SaveFileDialog { Title = L.T("Gem en backup"), Filter = L.T("Backup") + "|*.zip",
+                        FileName = "EasyDesktop backup " + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".zip" })
+                    {
+                        if (f.ShowDialog(this) != DialogResult.OK || !Store.Save(Items)) return;
+                        Store.Backup(f.FileName);
+                        MessageBox.Show(this, L.T("Backuppen er gemt. Den indeholder genveje, ikoner, baggrund og indstillinger, men ingen adgangskoder."), "EasyDesktop");
+                    }
+                else
+                    using (var f = new OpenFileDialog { Title = L.T("Hent en backup"), Filter = L.T("Backup") + "|*.zip;*.txt" })
+                    {
+                        if (f.ShowDialog(this) != DialogResult.OK) return;
+                        if (MessageBox.Show(this, L.T("Erstat det, der er her nu, med backuppen?"), "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                        if (!Store.Restore(f.FileName)) { MessageBox.Show(this, L.T("Filen er ikke en backup fra EasyDesktop."), "EasyDesktop"); return; }
+                        board.Reset(Store.Load());
+                        board.FetchNews();
+                        Store.RestartPictures();
+                        pictureFile = "";
+                        UsePicture();
+                        ShowAll();
+                    }
+            }
+            catch (Exception ex) { MessageBox.Show(this, L.T("Det lykkedes ikke.") + "\n\n" + ex.Message, "EasyDesktop"); }
         }
 
         void PickCopy()
