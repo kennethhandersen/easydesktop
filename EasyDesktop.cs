@@ -25,14 +25,14 @@ using Microsoft.Win32;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
-[assembly: AssemblyVersion("1.2.1.0")]
-[assembly: AssemblyFileVersion("1.2.1.0")]
+[assembly: AssemblyVersion("1.2.2.0")]
+[assembly: AssemblyFileVersion("1.2.2.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.2.1";
+        public const string Version = "1.2.2";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -544,9 +544,9 @@ namespace EasyDesktop
                 .Where(File.Exists).Take(1).ToArray();
         }
 
-        // Der begyndes altid med det første billede (efter filnavn). Er der flere, skiftes der hver time.
+        // Der begyndes altid med det første billede (efter filnavn). Er der flere, skiftes der, hver gang klokken er hel.
         static DateTime pictureStart = DateTime.UtcNow;
-        public static int PictureStep { get { return Math.Max(0, (int)(DateTime.UtcNow - pictureStart).TotalHours); } }
+        public static int PictureStep { get { return Math.Max(0, (int)(DateTime.UtcNow.Ticks / TimeSpan.TicksPerHour - pictureStart.Ticks / TimeSpan.TicksPerHour)); } }
         public static void RestartPictures() { pictureStart = DateTime.UtcNow; }
 
         public static string PictureNow()
