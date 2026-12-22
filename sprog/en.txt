@@ -66,6 +66,12 @@ Fjern "{0}" fra EasyDesktop?\n\nKun genvejen fjernes, ikke selve programmet elle
 Hjælp => Help
 Klik på et felt for at åbne det.\n\nStart forfra lukker de sider, programmet har åbnet, og henter det sidst gemte.\n\nCtrl+Shift+T åbner Tilpas. Her kan du tilføje, rette, flytte og fjerne felter og vælge baggrund og sprog. Slut med Gem og lås.\n\nCtrl+Shift+Q lukker programmet. => Click a tile to open it.\n\nStart over closes the pages the program has opened and brings back what was last saved.\n\nCtrl+Shift+T opens the editing view. There you can add, edit, move and remove tiles and choose background and language. Finish with Save and lock.\n\nCtrl+Shift+Q closes the program.
 Luk => Close
+Nyheder eller sport => News or sport
+Hvor skal overskrifterne komme fra? => Where should the headlines come from?
+En anden side (RSS) => Another site (RSS)
+Adresse på RSS-feed => Address of the RSS feed
+Nyhederne kunne ikke hentes => The news could not be loaded
+Henter… => Loading…
 Hent version {0} => Get version {0}
 Version {0} er klar. Tryk på Hent version {0}. => Version {0} is ready. Choose Get version {0}.
 Du har den nyeste version. => You have the newest version.

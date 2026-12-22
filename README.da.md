@@ -9,7 +9,8 @@ En rolig startside til Windows 11, der fylder hele skærmen og har få, store ge
 - **Hjemmesider åbner uden faner, adresselinje og favoritlinje**, i Edge eller Chrome
 - **Start forfra** lukker de sider, programmet har åbnet, og henter det sidst gemte
 - **Automatiske kopier** af genvejene (de 30 nyeste)
-- **Favoritter** samlet i ét felt, op til 20
+- **Favoritter** samlet i ét felt, op til 16
+- **Nyheder og sport:** et bredt felt med de tre nyeste overskrifter fra en side med RSS. Et klik viser flere overskrifter med stor skrift
 - **Egne baggrundsbilleder**, der skifter på hel time
 - **Sprog:** dansk, engelsk og tysk
 
@@ -33,7 +34,7 @@ Knappen **?** i Tilpas viser hjælp og version.
 
 ## Godt at vide
 
-- **Favoritter:** Vælg **Tilføj → Favoritter samlet i ét felt**. Op til fire vises store; er der flere, foldes de ud i bunden med ti på hver række.
+- **Favoritter:** Vælg **Tilføj → Favoritter samlet i ét felt**. Et klik viser dem store midt på skærmen, op til 4 x 4. Man kan lave flere, for eksempel Nyheder, Sport og Bank.
 - **Ikoner:** Feltet, der hedder **Internet**, viser browserens ikon, og mailfeltet åbner det Outlook, der er installeret (Gmail, hvis der ikke er et). Andre hjemmesider henter deres logo fra siden selv. Et andet ikon vælges med **Ret → Vælg ikon**, eller ved at lægge for eksempel `internet.png` i en mappe, der hedder `ikoner`, ved siden af programmet.
 - **Baggrund:** Er der flere billeder, begyndes der altid med det første efter filnavn. Med et billede bagved står felterne i bunden.
 - **Opdateringer:** Programmet ser efter en ny version her på GitHub kort efter start og hver sjette time. Er der en, bliver knappen til den fremhævet i Tilpas, så den daglige brug ikke forstyrres. Den hentes først, når man selv trykker på **Hent version** i Tilpas eller kører `Opdater.bat`. Genvejene bliver ikke rørt.

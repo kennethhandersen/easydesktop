@@ -20,19 +20,20 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Xml;
 using System.Windows.Forms;
 using Microsoft.Win32;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyFileVersion("1.6.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.5.0";
+        public const string Version = "1.6.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -139,16 +140,18 @@ namespace EasyDesktop
     // =====================================================================
     class Shortcut
     {
-        public string Kind;     // web, app, fil, mappe, mail (Outlook) eller gruppe
+        public string Kind;     // web, app, fil, mappe, mail (Outlook), gruppe eller nyheder (RSS)
         public string Name;
         public string Target;
         public Image Icon;
         public string NewIcon;  // ikon valgt i Tilpas, men ikke gemt endnu; "" = tilbage til det almindelige
         public DateTime Opened;
         public readonly List<Shortcut> Children = new List<Shortcut>();     // kun i en gruppe
-        public const int MaxChildren = 20;    // 2 rækker med 10
-        public const int Large = 4;           // op til så mange vises store midt på skærmen; flere vises i bunden
+        public const int MaxChildren = 16;    // 4 x 4
         public bool IsGroup { get { return Kind == "gruppe"; } }
+        public bool IsNews { get { return Kind == "nyheder"; } }
+        public List<Shortcut> News = new List<Shortcut>();     // de nyeste overskrifter; gemmes ikke
+        public bool NewsFailed;
 
         // Alle genveje, også dem der ligger i grupper
         public static IEnumerable<Shortcut> Flat(IEnumerable<Shortcut> list)
@@ -495,6 +498,79 @@ namespace EasyDesktop
         {
             var m = Regex.Match(tag, "\\s" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", RegexOptions.IgnoreCase);
             return m.Success ? WebUtility.HtmlDecode(m.Groups[1].Value + m.Groups[2].Value + m.Groups[3].Value) : "";
+        }
+    }
+
+    // Nyheder hentes som RSS eller Atom direkte fra den side, man har valgt
+    static class Feed
+    {
+        public static void Fetch(Shortcut s, Control ui, Action done)
+        {
+            string url = s.Target;
+            ThreadPool.QueueUserWorkItem(x =>
+            {
+                List<Shortcut> news = null;
+                try
+                {
+                    ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;     // TLS 1.2
+                    using (var c = new SiteIcon.Client()) news = Parse(c.DownloadData(url), new Uri(url));
+                }
+                catch { }
+                try
+                {
+                    ui.BeginInvoke((MethodInvoker)delegate
+                    {
+                        if (s.Target != url) return;        // adressen er rettet imens
+                        s.NewsFailed = news == null || news.Count == 0;
+                        if (!s.NewsFailed) s.News = news;   // ellers beholdes de gamle overskrifter
+                        done();
+                    });
+                }
+                catch (InvalidOperationException) { }
+            });
+        }
+
+        static List<Shortcut> Parse(byte[] data, Uri home)
+        {
+            var doc = new XmlDocument { XmlResolver = null };
+            using (var reader = XmlReader.Create(new MemoryStream(data), new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null }))
+                doc.Load(reader);
+            var list = new List<KeyValuePair<DateTime, Shortcut>>();
+            foreach (XmlNode item in doc.SelectNodes("//*[local-name()='item' or local-name()='entry']"))
+            {
+                var title = item.SelectSingleNode("*[local-name()='title']");
+                var link = item.SelectSingleNode("*[local-name()='link' and (not(@rel) or @rel='alternate')]");
+                if (title == null || link == null) continue;
+                var href = link.Attributes == null ? null : link.Attributes["href"];
+                string text = WebUtility.HtmlDecode(Regex.Replace(WebUtility.HtmlDecode(title.InnerText), "<[^>]+>", ""));
+                text = Regex.Replace(text, "\\s+", " ").Trim();
+                Uri u;
+                if (text == "" || !Uri.TryCreate(home, (href != null ? href.Value : link.InnerText).Trim(), out u)) continue;
+                if (u.Scheme != "http" && u.Scheme != "https") continue;
+                var date = item.SelectSingleNode("*[local-name()='pubDate' or local-name()='published' or local-name()='updated' or local-name()='date']");
+                DateTimeOffset at;
+                if (date == null || !DateTimeOffset.TryParse(date.InnerText.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out at)) at = DateTimeOffset.MinValue;
+                list.Add(new KeyValuePair<DateTime, Shortcut>(at.UtcDateTime, new Shortcut("web", text, u.AbsoluteUri)));
+            }
+            // Ikke alle sider sender de nyeste først
+            return list.OrderByDescending(n => n.Key).Select(n => n.Value).Take(10).ToList();
+        }
+
+        // Forslag på brugerens sprog: navn, adresse
+        public static string[][] Suggestions()
+        {
+            if (L.Code == "da") return new[]
+            {
+                new[] { "DR Nyheder", "https://www.dr.dk/nyheder/service/feeds/allenyheder" },
+                new[] { "DR Sporten", "https://www.dr.dk/nyheder/service/feeds/sporten" },
+                new[] { "TV 2 Sport", "http://feeds.services.tv2.dk/api/feeds/sport/rss" }
+            };
+            if (L.Code == "de") return new[] { new[] { "Tagesschau", "https://www.tagesschau.de/index~rss2.xml" } };
+            return new[]
+            {
+                new[] { "BBC News", "https://feeds.bbci.co.uk/news/rss.xml" },
+                new[] { "BBC Sport", "https://feeds.bbci.co.uk/sport/rss.xml" }
+            };
         }
     }
 
@@ -1039,7 +1115,7 @@ namespace EasyDesktop
             feedback.Tick += (s, e) =>
             {
                 Invalidate();
-                if (Shortcut.Flat(Items).Any(IsOpening)) return;
+                if (Shortcut.Flat(Items).Concat(Items.SelectMany(n => n.News)).Any(IsOpening)) return;
                 feedback.Stop();
                 CloseGroup();
             };
@@ -1055,11 +1131,31 @@ namespace EasyDesktop
         int Count { get { return Items.Count + (Editing ? 1 : 0); } }
         int Columns { get { return Math.Max(1, (Width - Gap) / (W + Gap)); } }
 
-        public int NeededHeight { get { return Gap + (Count + Columns - 1) / Columns * (H + Gap); } }
+        public int NeededHeight { get { int rows, used; Slot(-1, out rows, out used); return Gap + rows * (H + Gap); } }
+
+        int Span(int i) { return i < Items.Count && Items[i].IsNews ? Math.Min(2, Columns) : 1; }
+
+        // Pladsen til felt i (X = kolonne, Y = række), og hvor mange rækker og kolonner der bruges i alt
+        Point Slot(int i, out int rows, out int used)
+        {
+            int x = 0, y = 0;
+            var found = Point.Empty;
+            used = 1;
+            for (int n = 0; n < Count; n++)
+            {
+                int span = Span(n);
+                if (x + span > Columns) { x = 0; y++; }
+                if (n == i) found = new Point(x, y);
+                x += span;
+                used = Math.Max(used, x);
+            }
+            rows = y + 1;
+            return found;
+        }
 
         public void LoadIcons()
         {
-            foreach (var s in Shortcut.Flat(Items))
+            foreach (var s in Shortcut.Flat(Items).Where(i => !i.IsNews))
             {
                 if (s.Icon != null && s.Icon.Width == IconSize) continue;
                 if (s.Icon != null) s.Icon.Dispose();
@@ -1088,53 +1184,49 @@ namespace EasyDesktop
 
         Rectangle Cell(int i)
         {
-            int cols = Columns, used = Math.Min(cols, Math.Max(1, Count));
+            int rows, used;
+            var at = Slot(i, out rows, out used);
             int left = (Width - used * (W + Gap) + Gap) / 2;
             // Med et billede bagved står felterne i bunden, så ansigter ikke bliver dækket
-            int down = Ui.HasBack ? Math.Max(0, Height - NeededHeight) : 0;
-            return new Rectangle(left + i % cols * (W + Gap), down + Gap + i / cols * (H + Gap), W, H);
+            int down = Ui.HasBack ? Math.Max(0, Height - Gap - rows * (H + Gap)) : 0;
+            return new Rectangle(left + at.X * (W + Gap), down + Gap + at.Y * (H + Gap), Span(i) * (W + Gap) - Gap, H);
         }
 
         Rectangle EditBtn(Rectangle r) { return new Rectangle(r.X + Ui.U(10), r.Bottom - Ui.U(50), r.Width / 2 - Ui.U(14), Ui.U(40)); }
         Rectangle RemoveBtn(Rectangle r) { return new Rectangle(r.X + r.Width / 2 + Ui.U(4), r.Bottom - Ui.U(50), r.Width / 2 - Ui.U(14), Ui.U(40)); }
 
-        // Mange favoritter foldes ud i bunden under billedet: op til 10 på hver række
-        bool Strip { get { return group.Children.Count > Shortcut.Large; } }
-        int StripGap { get { return Ui.U(8); } }
-        int StripHead { get { return Ui.U(48); } }
-        int StripH { get { return Ui.U(96); } }
-        int StripCols { get { return Math.Max(1, Math.Min(10, (Width - StripGap) / (Ui.U(120) + StripGap))); } }
+        // Det, der vises i den åbne gruppe eller det åbne nyhedsfelt
+        List<Shortcut> Shown { get { return group.IsNews ? group.News.Take(NewsRows).ToList() : group.Children; } }
+        int NewsH { get { return Ui.U(72); } }
+        int NewsRows { get { return Math.Max(1, (Parent.ClientSize.Height - Ui.U(60 + 76 + 24)) / NewsH); } }
+
+        // En gruppe vises med fire i hver række. Felterne gøres lavere, hvis de ellers ikke kan være der.
+        int GroupCols { get { return Math.Max(1, Math.Min(group.Children.Count, Math.Min(4, Columns))); } }
+        int GroupRows { get { return Math.Max(1, (group.Children.Count + GroupCols - 1) / GroupCols); } }
+        int GroupH { get { return Math.Max(Ui.U(110), Math.Min(H, (Parent.ClientSize.Height - Ui.U(60 + 72)) / GroupRows - Gap)); } }
 
         // Den åbne gruppe ligger i det, der kan ses af tavlen
         Rectangle GroupBox()
         {
-            if (Strip)
+            if (group.IsNews)
             {
-                int n = (group.Children.Count + StripCols - 1) / StripCols, high = StripHead + n * (StripH + StripGap);
-                return new Rectangle(0, -Top + Math.Max(0, Parent.ClientSize.Height - high), Width, high);
+                int nw = Math.Min(Width - 2 * Gap, Ui.U(1100)), nh = Ui.U(60 + 76) + Math.Max(1, Shown.Count) * NewsH;
+                return new Rectangle((Width - nw) / 2, -Top + Math.Max(0, (Parent.ClientSize.Height - nh) / 2), nw, nh);
             }
-            int cols = Math.Max(1, Math.Min(group.Children.Count, Columns)), rows = (group.Children.Count + cols - 1) / cols;
-            int w = cols * (W + Gap) + Gap, h = rows * (H + Gap) + Gap + 2 * Ui.U(60), view = Parent.ClientSize.Height;
+            int w = GroupCols * (W + Gap) + Gap, h = Ui.U(60 + 66) + GroupRows * (GroupH + Gap), view = Parent.ClientSize.Height;
             return new Rectangle((Width - w) / 2, -Top + Math.Max(0, (view - h) / 2), w, h);
         }
 
         Rectangle GroupCell(int i)
         {
             var b = GroupBox();
-            if (Strip)
-            {
-                int n = StripCols, cw = Math.Min(Ui.U(200), (Width - StripGap) / n - StripGap);
-                int x = (Width - n * (cw + StripGap) + StripGap) / 2;
-                return new Rectangle(x + i % n * (cw + StripGap), b.Y + StripHead + i / n * (StripH + StripGap), cw, StripH);
-            }
-            int cols = Math.Max(1, Math.Min(group.Children.Count, Columns));
-            return new Rectangle(b.X + Gap + i % cols * (W + Gap), b.Y + Ui.U(60) + i / cols * (H + Gap), W, H);
+            if (group.IsNews) return new Rectangle(b.X + Ui.U(16), b.Y + Ui.U(60) + i * NewsH, b.Width - Ui.U(32), NewsH - Ui.U(6));
+            return new Rectangle(b.X + Gap + i % GroupCols * (W + Gap), b.Y + Ui.U(60) + i / GroupCols * (GroupH + Gap), W, GroupH);
         }
 
         Rectangle CloseBtn()
         {
             var b = GroupBox();
-            if (Strip) return new Rectangle(b.Right - Ui.U(150) - StripGap, b.Y + Ui.U(4), Ui.U(150), StripHead - Ui.U(8));
             return new Rectangle(b.X + (b.Width - Ui.U(170)) / 2, b.Bottom - Ui.U(66), Ui.U(170), Ui.U(50));
         }
 
@@ -1151,8 +1243,9 @@ namespace EasyDesktop
         {
             if (group != null)
             {
-                for (int i = 0; i < group.Children.Count; i++) if (GroupCell(i).Contains(p)) return i;
-                return CloseBtn().Contains(p) ? group.Children.Count : -1;
+                int n = Shown.Count;
+                for (int i = 0; i < n; i++) if (GroupCell(i).Contains(p)) return i;
+                return CloseBtn().Contains(p) ? n : -1;
             }
             for (int i = 0; i < Count; i++) if (Cell(i).Contains(p)) return i;
             return -1;
@@ -1192,36 +1285,66 @@ namespace EasyDesktop
         void PaintGroup(Graphics g)
         {
             var r = GroupBox();
-            if (Strip)
-            {
-                using (var b = new SolidBrush(Ui.Bg)) g.FillRectangle(b, r);
-                Label(g, group.Name, new Rectangle(r.X, r.Y, r.Width, StripHead), Ui.Txt, 17f, FontStyle.Bold);
-                for (int i = 0; i < group.Children.Count; i++) SmallTile(g, group.Children[i], GroupCell(i), i == over);
-                PaintClose(g);
-                return;
-            }
             using (var b = new SolidBrush(Color.FromArgb(150, 0, 0, 0))) g.FillRectangle(b, ClientRectangle);
             Ui.Box(g, r, 22, Ui.Bg, Ui.Border, 1);
             Label(g, group.Name, new Rectangle(r.X, r.Y, r.Width, Ui.U(60)), Ui.Txt, 20f, FontStyle.Bold);
-            for (int i = 0; i < group.Children.Count; i++) Tile(g, group.Children[i], GroupCell(i), i == over);
+            var shown = Shown;
+            for (int i = 0; i < shown.Count; i++)
+                if (group.IsNews) NewsLine(g, shown[i], GroupCell(i), i == over);
+                else Tile(g, shown[i], GroupCell(i), i == over);
             PaintClose(g);
         }
 
         void PaintClose(Graphics g)
         {
             var c = CloseBtn();
-            Ui.Box(g, c, 10, Ui.Card, over == group.Children.Count ? Ui.Accent : Ui.Border, over == group.Children.Count ? 3 : 1);
+            Ui.Box(g, c, 10, Ui.Card, over == Shown.Count ? Ui.Accent : Ui.Border, over == Shown.Count ? 3 : 1);
             Label(g, L.T("Tilbage"), c, Ui.Txt, 14f, FontStyle.Regular);
         }
 
-        static void SmallTile(Graphics g, Shortcut s, Rectangle r, bool hot)
+        // En overskrift i et nyhedsfelt
+        Rectangle NewsRow(Rectangle r, int i)
+        {
+            int head = Ui.U(new[] { 30, 36, 44 }[Store.TileSize]), h = (r.Height - (Editing ? Ui.U(50) : 0) - head - Ui.U(8)) / 3;
+            return new Rectangle(r.X + Ui.U(8), r.Y + head + i * h, r.Width - Ui.U(16), h);
+        }
+
+        // En stor overskrift, når nyhedsfeltet er åbnet
+        static void NewsLine(Graphics g, Shortcut s, Rectangle r, bool hot)
         {
             bool opening = IsOpening(s);
             Ui.Box(g, r, 12, hot ? Ui.Hover : Ui.Card, hot || opening ? Ui.Accent : Ui.Border, hot || opening ? 3 : 1);
-            int m = Ui.U(48);
-            if (s.Icon != null) g.DrawImage(s.Icon, new Rectangle(r.X + (r.Width - m) / 2, r.Y + Ui.U(9), m, m));
-            Label(g, opening ? L.T("Åbner…") : s.Name, new Rectangle(r.X + Ui.U(4), r.Y + Ui.U(60), r.Width - Ui.U(8), r.Height - Ui.U(63)),
-                opening ? Ui.Accent : Ui.Txt, 12.5f, FontStyle.Bold);
+            using (var f = new Font("Segoe UI", 16f))
+            using (var b = new SolidBrush(opening ? Ui.Accent : Ui.Txt))
+            using (var sf = new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisWord })
+                g.DrawString(opening ? L.T("Åbner…") : s.Name, f, b, new Rectangle(r.X + Ui.U(16), r.Y + Ui.U(3), r.Width - Ui.U(32), r.Height - Ui.U(6)), sf);
+        }
+
+        void NewsTile(Graphics g, Shortcut s, Rectangle r, bool hot)
+        {
+            Ui.Box(g, r, 18, hot ? Ui.Hover : Ui.Card, hot ? Ui.Accent : Ui.Border, hot ? 3 : 1);
+            float size = new[] { 10.5f, 12.5f, 16f }[Store.TileSize];
+            var first = NewsRow(r, 0);
+            Label(g, s.Name, new Rectangle(r.X + Ui.U(8), r.Y + Ui.U(4), r.Width - Ui.U(16), first.Y - r.Y - Ui.U(4)), Ui.Accent, size + 1, FontStyle.Bold);
+            if (s.News.Count == 0)
+                Label(g, L.T(s.NewsFailed ? "Nyhederne kunne ikke hentes" : "Henter…"), new Rectangle(first.X, first.Y, first.Width, first.Height * 3), Ui.Dim, size, FontStyle.Regular);
+            using (var f = new Font("Segoe UI", size))
+            using (var sf = new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisWord })
+                for (int i = 0; i < Math.Min(3, s.News.Count); i++)
+                {
+                    var row = NewsRow(r, i);
+                    if (i > 0) using (var pen = new Pen(Ui.Border)) g.DrawLine(pen, row.X + Ui.U(8), row.Y, row.Right - Ui.U(8), row.Y);
+                    using (var b = new SolidBrush(Ui.Txt))
+                        g.DrawString(s.News[i].Name, f, b, new Rectangle(row.X + Ui.U(8), row.Y + Ui.U(2), row.Width - Ui.U(16), row.Height - Ui.U(4)), sf);
+                }
+            if (!Editing) return;
+            Small(g, L.T("Ret"), EditBtn(r));
+            Small(g, L.T("Fjern"), RemoveBtn(r));
+        }
+
+        public void FetchNews()
+        {
+            foreach (var s in Items.Where(i => i.IsNews)) Feed.Fetch(s, this, Invalidate);
         }
 
         // Et gruppefelt viser op til fire små ikoner, to og to
@@ -1239,12 +1362,16 @@ namespace EasyDesktop
 
         void Tile(Graphics g, Shortcut s, Rectangle r, bool hot)
         {
+            if (s.IsNews) { NewsTile(g, s, r, hot); return; }
             bool opening = IsOpening(s);
             Ui.Box(g, r, 18, hot ? Ui.Hover : Ui.Card, hot || opening ? Ui.Accent : Ui.Border, hot || opening ? 3 : 1);
             int area = r.Height - (Editing ? Ui.U(50) : 0), text = Ui.U(new[] { 58, 66, 76 }[Store.TileSize]);
             if (s.IsGroup) MiniIcons(g, s, new Rectangle(r.X, r.Y + Ui.U(14), r.Width, area - text - Ui.U(12)));
             if (s.Icon != null)
-                g.DrawImage(s.Icon, new Rectangle(r.X + (r.Width - IconSize) / 2, r.Y + Ui.U(8) + (area - text - IconSize) / 2, IconSize, IconSize));
+            {
+                int m = Math.Min(IconSize, area - text - Ui.U(10));
+                g.DrawImage(s.Icon, new Rectangle(r.X + (r.Width - m) / 2, r.Y + Ui.U(8) + (area - text - m) / 2, m, m));
+            }
             Label(g, opening ? L.T("Åbner…") : s.Name, new Rectangle(r.X + Ui.U(8), r.Y + area - text, r.Width - Ui.U(16), text - Ui.U(4)),
                 opening ? Ui.Accent : Ui.Txt, new[] { 13f, 16f, 20f }[Store.TileSize], FontStyle.Bold);
             if (Editing)
@@ -1325,9 +1452,9 @@ namespace EasyDesktop
             {
                 // Tilbage, eller et klik ved siden af gruppen, lukker den igen
                 if ((DateTime.UtcNow - groupOpened).TotalMilliseconds < 600) return;
-                if (hit == group.Children.Count && hit == Hit(down)) CloseGroup();
+                if (hit == Shown.Count && hit == Hit(down)) CloseGroup();
                 else if (hit < 0) { if (pressedOutside && !GroupBox().Contains(e.Location)) CloseGroup(); }
-                else if (hit == Hit(down)) Launch(group.Children[hit]);
+                else if (hit == Hit(down)) Launch(Shown[hit]);
                 return;
             }
             if (hit < 0 || hit != Hit(down)) return;
@@ -1340,7 +1467,8 @@ namespace EasyDesktop
                 else if (EditBtn(r).Contains(e.Location)) EditClicked(s);
                 return;
             }
-            if (s.IsGroup) { group = s; over = -1; groupOpened = DateTime.UtcNow; Invalidate(); return; }
+            if (s.IsNews && s.News.Count == 0) { s.NewsFailed = false; FetchNews(); Invalidate(); return; }     // prøv igen
+            if (s.IsGroup || s.IsNews) { group = s; over = -1; groupOpened = DateTime.UtcNow; Invalidate(); return; }
             Launch(s);
         }
 
@@ -1373,7 +1501,7 @@ namespace EasyDesktop
         readonly FlowLayoutPanel tools;
         readonly Label clock, date, hint;
         readonly Btn overBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn;
-        readonly Timer timer = new Timer { Interval = 1000 }, checkTimer = new Timer { Interval = 5000 };
+        readonly Timer timer = new Timer { Interval = 1000 }, checkTimer = new Timer { Interval = 5000 }, newsTimer = new Timer { Interval = 10 * 60 * 1000 };
         bool allowClose;
         Image picture;
         string pictureFile = "";
@@ -1438,11 +1566,14 @@ namespace EasyDesktop
 
             timer.Tick += (s, e) => Tick();
             timer.Start();
+            newsTimer.Tick += (s, e) => board.FetchNews();
+            newsTimer.Start();
             checkTimer.Tick += (s, e) => { checkTimer.Interval = 6 * 60 * 60 * 1000; Updates.Check(this, ShowUpdate); };
             checkTimer.Start();     // kort efter start og derefter hver sjette time
             DragEnter += (s, e) => { if (board.Editing && e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
             DragDrop += (s, e) => { if (board.Editing) foreach (var f in (string[])e.Data.GetData(DataFormats.FileDrop)) AddPath(f); };
             Tick();
+            Shown += (s, e) => board.FetchNews();
             SetEditing(isNew);      // første gang er der noget at sætte op; ellers altid låst
         }
 
@@ -1558,6 +1689,7 @@ namespace EasyDesktop
                 Browser.CloseAll();
             }
             board.Reset(Store.Load());
+            board.FetchNews();
             Store.RestartPictures();
             UsePicture();
             scroll.AutoScrollPosition = Point.Empty;
@@ -1617,7 +1749,7 @@ namespace EasyDesktop
         void PickCopy()
         {
             using (var d = new CopyDialog())
-                if (d.ShowDialog(this) == DialogResult.OK) { board.Reset(d.Result); ShowAll(); }
+                if (d.ShowDialog(this) == DialogResult.OK) { board.Reset(d.Result); board.FetchNews(); ShowAll(); }
         }
 
         void TurnOff()
@@ -1668,12 +1800,13 @@ namespace EasyDesktop
         {
             string what;
             using (var d = new ChoiceDialog(L.T("Tilføj genvej"), L.T("Hvad vil du tilføje?"),
-                new[] { L.T("Program"), L.T("Hjemmeside"), L.T("Mappe"), L.T("Fil"), L.T("Favoritter samlet i ét felt") }, new[] { "app", "web", "mappe", "fil", "gruppe" }))
+                new[] { L.T("Program"), L.T("Hjemmeside"), L.T("Mappe"), L.T("Fil"), L.T("Favoritter samlet i ét felt"), L.T("Nyheder eller sport") }, new[] { "app", "web", "mappe", "fil", "gruppe", "nyheder" }))
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 what = d.Choice;
             }
             if (what == "gruppe") EditGroup(null);
+            else if (what == "nyheder") AddNews();
             else if (what == "app")
                 using (var d = new AppDialog()) { if (d.ShowDialog(this) == DialogResult.OK) Add(d.Result); }
             else if (what == "web")
@@ -1689,10 +1822,26 @@ namespace EasyDesktop
                 { if (d.ShowDialog(this) == DialogResult.OK) AddPath(d.SelectedPath); }
         }
 
+        void AddNews()
+        {
+            var all = Feed.Suggestions();
+            Shortcut s;
+            using (var d = new ChoiceDialog(L.T("Nyheder eller sport"), L.T("Hvor skal overskrifterne komme fra?"),
+                all.Select(a => a[0]).Concat(new[] { L.T("En anden side (RSS)") }).ToArray(), all.Select(a => a[1]).Concat(new[] { "" }).ToArray()))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                s = new Shortcut("nyheder", d.Choice == "" ? "" : all.First(a => a[1] == d.Choice)[0], d.Choice);
+            }
+            if (s.Target == "")
+                using (var d = new EditDialog(s)) if (d.ShowDialog(this) != DialogResult.OK) return;
+            Add(s);
+            board.FetchNews();
+        }
+
         void EditGroup(Shortcut g)
         {
             // Der kan vælges mellem det, der ligger i gruppen, og felterne på tavlen
-            var all = (g == null ? new List<Shortcut>() : g.Children).Concat(Items.Where(i => !i.IsGroup)).ToList();
+            var all = (g == null ? new List<Shortcut>() : g.Children).Concat(Items.Where(i => !i.IsGroup && !i.IsNews)).ToList();
             using (var d = new GroupDialog(g, all))
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
@@ -1719,6 +1868,7 @@ namespace EasyDesktop
                 if (d.ShowDialog(this) == DialogResult.OK)
                 {
                     if (s.Icon != null) { s.Icon.Dispose(); s.Icon = null; }
+                    if (s.IsNews) { s.News.Clear(); s.NewsFailed = false; board.FetchNews(); }
                     ShowAll();
                 }
         }
@@ -1885,18 +2035,19 @@ namespace EasyDesktop
         readonly TextBox name, url;
         string icon;
 
-        public EditDialog(Shortcut s) : base(s.Name == "" ? L.T("Tilføj hjemmeside") : L.T("Ret genvej"), 640, s.Kind == "web" ? 250 : 170)
+        public EditDialog(Shortcut s) : base(s.Name == "" ? s.IsNews ? L.T("Nyheder eller sport") : L.T("Tilføj hjemmeside") : L.T("Ret genvej"), 640, s.Kind == "web" || s.IsNews ? 250 : 170)
         {
             item = s;
             Txt(L.T("Navn"), 14);
             name = Box(s.Name, 42);
-            if (s.Kind == "web")
+            if (s.Kind == "web" || s.IsNews)
             {
-                Txt(L.T("Adresse, for eksempel dr.dk"), 92);
+                Txt(s.IsNews ? L.T("Adresse på RSS-feed") : L.T("Adresse, for eksempel dr.dk"), 92);
                 url = Box(s.Target, 120);
             }
             Buttons(L.T("Gem"), (o, e) => Save());
             icon = s.NewIcon;
+            if (s.IsNews) return;
             var pick = new Btn(L.T("Vælg ikon"), null);
             var normal = new Btn(L.T("Almindeligt ikon"), null);
             pick.Click += (o, e) =>

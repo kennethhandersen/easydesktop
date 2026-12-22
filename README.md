@@ -9,7 +9,8 @@ A calm full-screen start page for Windows 11 with a few big shortcuts. Made for 
 - **Websites open without tabs, address bar or bookmarks bar**, in Edge or Chrome
 - **Start over** closes the pages it opened and brings back what was last saved
 - **Automatic copies** of your shortcuts (the 30 newest)
-- **Favourites** collected in one tile, up to 20
+- **Favourites** collected in one tile, up to 16
+- **News and sport:** a wide tile with the three newest headlines from any site with RSS. A click shows more headlines in large type
 - **Your own background pictures**, changing on the hour
 - **Languages:** Danish, English and German
 
@@ -33,7 +34,7 @@ The **?** button in the editing view shows help and the version.
 
 ## Good to know
 
-- **Favourites:** Choose **Add → Favourites together in one tile**. Up to four are shown large; more than four fold out at the bottom, ten in each row.
+- **Favourites:** Choose **Add → Favourites together in one tile**. A click shows them large in the middle of the screen, up to 4 x 4. You can make several, for example News, Sport and Bank.
 - **Icons:** The tile named **Internet** shows the browser's icon, and the mail tile opens the installed Outlook (Gmail if there is none). Other websites fetch their own logo from the site. You can choose another icon with **Edit → Choose icon**, or put for example `internet.png` in a folder called `ikoner` next to the program.
 - **Background:** With several pictures, the program always begins with the first by file name.
 - **Updates:** The program looks for a new version here on GitHub shortly after start and every six hours. If there is one, the button for it is highlighted in the editing view, so daily use is never disturbed. You install it yourself with **Get version** in the editing view, or by running `Opdater.bat`. Your shortcuts are not touched.
