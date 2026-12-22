@@ -1,0 +1,44 @@
+# EasyDesktop
+
+*[English](README.md)*
+
+En rolig startside til Windows 11, der fylder hele skærmen og har få, store genveje. Lavet til dem, der let kommer til at flytte eller slette noget: til daglig er alle felter låst, og intet kan trækkes væk.
+
+- **Store felter** til programmer, hjemmesider, mapper og filer, med deres rigtige ikoner
+- **Låst til daglig**, og Alt+F4 lukker ikke programmet
+- **Hjemmesider åbner uden faner, adresselinje og favoritlinje**, i Edge eller Chrome
+- **Start forfra** lukker de sider, programmet har åbnet, og henter det sidst gemte
+- **Automatiske kopier** af genvejene (de 30 nyeste)
+- **Favoritter** samlet i ét felt, op til 20
+- **Egne baggrundsbilleder**, der skifter på hel time
+- **Sprog:** dansk, engelsk og tysk
+
+## Første gang
+
+1. Vælg **Code → Download ZIP** her på siden. Højreklik på zip-filen, vælg **Egenskaber**, og fjern blokeringen, hvis den vises.
+2. Pak den ud i en fast mappe, for eksempel `C:\EasyDesktop`.
+3. Dobbeltklik på `Byg.bat`. Den bruger den C#-compiler, der følger med Windows, så der skal ikke installeres andet. Den laver også en genvej på skrivebordet.
+
+Første gang åbner programmet i Tilpas. Sæt felterne op, og tryk på **Gem og lås**.
+
+## Taster
+
+| Tast | Hvad den gør |
+|---|---|
+| Ctrl+Shift+T | Åbner Tilpas |
+| Ctrl+Shift+Q | Lukker programmet |
+| Esc | Lukker et åbent favoritfelt |
+
+Knappen **?** i Tilpas viser hjælp og version.
+
+## Godt at vide
+
+- **Favoritter:** Vælg **Tilføj → Favoritter samlet i ét felt**. Op til fire vises store; er der flere, foldes de ud i bunden med ti på hver række.
+- **Ikoner:** Feltet, der hedder **Internet**, viser browserens ikon, og mailfeltet åbner det Outlook, der er installeret (Gmail, hvis der ikke er et). Andre hjemmesider henter deres logo fra siden selv. Et andet ikon vælges med **Ret → Vælg ikon**, eller ved at lægge for eksempel `internet.png` i en mappe, der hedder `ikoner`, ved siden af programmet.
+- **Baggrund:** Er der flere billeder, begyndes der altid med det første efter filnavn. Med et billede bagved står felterne i bunden.
+- **Opdateringer:** Programmet ser efter en ny version her på GitHub kort efter start og hver sjette time. Er der en, bliver knappen til den fremhævet i Tilpas, så den daglige brug ikke forstyrres. Den hentes først, når man selv trykker på **Hent version** i Tilpas eller kører `Opdater.bat`. Genvejene bliver ikke rørt.
+- **Dine data** ligger i `%AppData%\EasyDesktop` og sendes ingen steder hen.
+
+## Oversæt den
+
+Oversættelserne er almindelige tekstfiler i mappen `sprog`. Kopier `en.txt` til for eksempel `sv.txt`, og oversæt teksten til højre for `=>`. Den første linje, `Dansk`, er sprogets navn.
