@@ -15,6 +15,12 @@ Felterne er låst: de kan ikke flyttes, rettes eller fjernes. Vinduet fylder hel
 
 Hjemmesider åbner i Edge (eller Chrome, hvis det er standard) i deres eget vindue uden faner, adresselinje og favoritter. Er siden allerede åben, hentes den frem.
 
+## Ikoner
+
+Programmer og mapper viser Windows' egne ikoner. Feltet, der hedder **Internet**, viser browserens ikon, og **Mail** åbner det Outlook, der er på computeren (Gmail i browseren, hvis Outlook ikke er installeret). Andre hjemmesider henter deres eget logo. Findes der ikke et, vises det første bogstav.
+
+Et andet ikon vælges med **Ret** og **Vælg ikon**. Man kan også lægge en fil med feltets navn, for eksempel `internet.png` eller `mail.png`, i mappen `ikoner` ved siden af programmet. Ligger mappen i repoet, følger ikonerne med ved "Hent ny version".
+
 ## Tilpas
 
 - **Ctrl+Shift+T** åbner Tilpas. Tilføj, ret, fjern eller træk felterne rundt. Filer og genveje kan også trækkes ind.

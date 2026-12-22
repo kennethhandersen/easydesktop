@@ -14,21 +14,25 @@ using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
-[assembly: AssemblyVersion("1.1.2.0")]
-[assembly: AssemblyFileVersion("1.1.2.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.1.2";
+        public const string Version = "1.2.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -40,7 +44,7 @@ namespace EasyDesktop
         {
             try { SetProcessDPIAware(); } catch { }
             bool first;
-            using (var mutex = new System.Threading.Mutex(true, "EasyDesktop.EtVindue", out first))
+            using (var mutex = new Mutex(true, "EasyDesktop.EtVindue", out first))
             {
                 if (!first) { ShowRunning(); return; }
                 Application.EnableVisualStyles();
@@ -71,10 +75,11 @@ namespace EasyDesktop
     // =====================================================================
     class Shortcut
     {
-        public string Kind;     // web, app, fil eller mappe
+        public string Kind;     // web, app, fil, mappe eller mail (Outlook)
         public string Name;
         public string Target;
         public Image Icon;
+        public string NewIcon;  // ikon valgt i Tilpas, men ikke gemt endnu; "" = tilbage til det almindelige
         public DateTime Opened;
         public IntPtr Window;   // hjemmesidens vindue, når den er åben
 
@@ -84,7 +89,8 @@ namespace EasyDesktop
 
         public void Open()
         {
-            if (Kind == "web") Browser.Open(this);
+            if (Kind == "mail") Outlook.Open();
+            else if (Kind == "web") Browser.Open(this);
             else if (Kind == "app" || Target.StartsWith("shell:"))
                 Process.Start("explorer.exe", "\"" + ShellPath + "\"");
             else
@@ -115,7 +121,7 @@ namespace EasyDesktop
         static readonly List<IntPtr> opened = new List<IntPtr>();
 
         // Chrome, hvis det er standardbrowseren; ellers Edge, som altid er på Windows 11
-        static string Exe()
+        public static string Exe()
         {
             string id = "";
             try
@@ -201,6 +207,222 @@ namespace EasyDesktop
         }
     }
 
+    // Det Outlook, der er på computeren: den klassiske udgave eller den nye fra Windows 11
+    static class Outlook
+    {
+        const string NewId = "Microsoft.OutlookForWindows_8wekyb3d8bbwe";
+        const string NewPath = "shell:AppsFolder\\" + NewId + "!Microsoft.OutlookforWindows";
+
+        static string Classic()
+        {
+            foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
+                try
+                {
+                    using (var k = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\OUTLOOK.EXE"))
+                    {
+                        string path = k == null ? null : k.GetValue("") as string;
+                        if (path != null && File.Exists(path.Trim('"'))) return path.Trim('"');
+                    }
+                }
+                catch { }
+            return null;
+        }
+
+        static bool HasNew
+        {
+            get { return Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", NewId)); }
+        }
+
+        // Er begge installeret, bruges den, der er standard til mail; ellers den klassiske
+        public static string Find()
+        {
+            string classic = Classic();
+            if (classic == null) return HasNew ? NewPath : null;
+            if (!HasNew) return classic;
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\mailto\UserChoice"))
+                {
+                    string id = k == null ? null : k.GetValue("ProgId") as string;
+                    if (id != null && id.StartsWith("AppX")) return NewPath;
+                }
+            }
+            catch { }
+            return classic;
+        }
+
+        public static Shortcut Default()
+        {
+            return Find() != null ? new Shortcut("mail", "Mail", "outlook") : new Shortcut("web", "Mail", "https://mail.google.com");
+        }
+
+        public static void Open()
+        {
+            string path = Find();
+            if (path == null) throw new FileNotFoundException("Outlook er ikke installeret.");
+            if (path == NewPath) Process.Start("explorer.exe", "\"" + path + "\"");
+            else Process.Start(new ProcessStartInfo(path, "/recycle") { UseShellExecute = true });    // brug det vindue, der er åbent
+        }
+    }
+
+    // Egne ikoner: en fil med feltets navn, fx internet.png eller mail.png.
+    // De ligger i %AppData%\EasyDesktop\Ikoner eller i mappen "ikoner" ved siden af programmet.
+    static class OwnIcon
+    {
+        static readonly string Dir = Path.Combine(Store.Dir, "Ikoner");
+
+        static string FileName(string name)
+        {
+            foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+            return name.Trim().ToLowerInvariant();
+        }
+
+        public static string Find(string name)
+        {
+            if (name.Trim() == "") return null;
+            foreach (var dir in new[] { Dir, Path.Combine(Application.StartupPath, "ikoner") })
+                foreach (var ext in new[] { ".png", ".ico", ".jpg" })
+                {
+                    string f = Path.Combine(dir, FileName(name) + ext);
+                    if (File.Exists(f)) return f;
+                }
+            return null;
+        }
+
+        public static Image Load(string file) { return SiteIcon.Decode(File.ReadAllBytes(file)); }
+
+        // Kaldes ved "Gem og lås"
+        public static void Commit(Shortcut s)
+        {
+            if (s.NewIcon == null) return;
+            string file = Path.Combine(Dir, FileName(s.Name) + ".png");
+            if (s.NewIcon == "") File.Delete(file);
+            else if (!string.Equals(s.NewIcon, file, StringComparison.OrdinalIgnoreCase))
+                using (var img = Load(s.NewIcon))
+                {
+                    Directory.CreateDirectory(Dir);
+                    img.Save(file, ImageFormat.Png);
+                }
+            s.NewIcon = null;
+        }
+    }
+
+    // Hjemmesidens eget logo. Hentes én gang fra siden selv og gemmes på computeren.
+    static class SiteIcon
+    {
+        class Client : WebClient
+        {
+            public Uri Last;
+            protected override WebRequest GetWebRequest(Uri u)
+            {
+                var q = base.GetWebRequest(u);
+                q.Timeout = 8000;
+                var h = q as HttpWebRequest;
+                if (h != null)
+                {
+                    h.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EasyDesktop";
+                    h.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+                }
+                return q;
+            }
+            protected override WebResponse GetWebResponse(WebRequest q)
+            {
+                var a = base.GetWebResponse(q);
+                Last = a.ResponseUri;
+                return a;
+            }
+        }
+
+        const int Smallest = 48;    // mindre logoer bliver for grimme, når de gøres store
+        static readonly HashSet<string> tried = new HashSet<string>();
+
+        static string CacheFile(string url)
+        {
+            var u = new Uri(url);
+            return Path.Combine(Store.Dir, "Logoer", u.Host + (u.IsDefaultPort ? "" : "-" + u.Port) + ".png");
+        }
+
+        public static Image Cached(string url)
+        {
+            try
+            {
+                string f = CacheFile(url);
+                return File.Exists(f) ? Image.FromStream(new MemoryStream(File.ReadAllBytes(f))) : null;
+            }
+            catch { return null; }
+        }
+
+        // Kører i baggrunden; done kaldes kun, når der er kommet et logo
+        public static void Fetch(string url, Action done)
+        {
+            string file;
+            try { file = CacheFile(url); } catch { return; }
+            if (File.Exists(file) || !tried.Add(file)) return;
+            ThreadPool.QueueUserWorkItem(x =>
+            {
+                try
+                {
+                    ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;     // TLS 1.2
+                    foreach (var u in Candidates(url))
+                        try
+                        {
+                            using (var c = new Client())
+                            using (var img = Decode(c.DownloadData(u)))
+                            {
+                                if (img.Width < Smallest || img.Height < Smallest) continue;
+                                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                                img.Save(file, ImageFormat.Png);
+                            }
+                            done();
+                            return;
+                        }
+                        catch { }
+                }
+                catch { }
+            });
+        }
+
+        public static Image Decode(byte[] b)
+        {
+            if (b.Length > 4 && b[0] == 0 && b[1] == 0 && b[2] == 1 && b[3] == 0)
+                using (var i = new Icon(new MemoryStream(b), 256, 256)) return i.ToBitmap();
+            return Image.FromStream(new MemoryStream(b));
+        }
+
+        static List<Uri> Candidates(string url)
+        {
+            var found = new List<KeyValuePair<int, Uri>>();
+            var home = new Uri(url);
+            try
+            {
+                string html;
+                using (var c = new Client()) { html = c.DownloadString(url); if (c.Last != null) home = c.Last; }
+                foreach (Match m in Regex.Matches(html, "<link\\b[^>]*>", RegexOptions.IgnoreCase))
+                {
+                    string rel = Attr(m.Value, "rel").ToLowerInvariant(), href = Attr(m.Value, "href");
+                    Uri u;
+                    if (rel.IndexOf("icon") < 0 || rel.IndexOf("mask") >= 0 || href == "" || !Uri.TryCreate(home, href, out u)) continue;
+                    if ((u.Scheme != "http" && u.Scheme != "https") || u.AbsolutePath.EndsWith(".svg")) continue;
+                    int size;
+                    var n = Regex.Match(Attr(m.Value, "sizes"), "\\d+");
+                    if (!n.Success || !int.TryParse(n.Value, out size)) size = rel.IndexOf("apple") >= 0 ? 180 : 32;
+                    found.Add(new KeyValuePair<int, Uri>(size, u));
+                }
+            }
+            catch { }
+            var list = found.OrderByDescending(f => f.Key).Select(f => f.Value).Take(4).ToList();
+            list.Add(new Uri(home, "/apple-touch-icon.png"));
+            list.Add(new Uri(home, "/favicon.ico"));
+            return list;
+        }
+
+        static string Attr(string tag, string name)
+        {
+            var m = Regex.Match(tag, "\\s" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", RegexOptions.IgnoreCase);
+            return m.Success ? WebUtility.HtmlDecode(m.Groups[1].Value + m.Groups[2].Value + m.Groups[3].Value) : "";
+        }
+    }
+
     static class Store
     {
         public static readonly string Dir = Path.Combine(
@@ -244,7 +466,7 @@ namespace EasyDesktop
             return new List<Shortcut>
             {
                 new Shortcut("web", "Internet", "https://www.google.dk"),
-                new Shortcut("web", "Mail", "https://mail.google.com"),
+                Outlook.Default(),
                 new Shortcut("mappe", "Billeder", "shell:My Pictures"),
                 new Shortcut("mappe", "Dokumenter", "shell:Personal")
             };
@@ -274,6 +496,7 @@ namespace EasyDesktop
             try
             {
                 Directory.CreateDirectory(CopyDir);
+                foreach (var s in list) OwnIcon.Commit(s);
                 var lines = new List<string> { First };
                 lines.AddRange(list.Select(s => s.Kind + "\t" + Clean(s.Name) + "\t" + Clean(s.Target)));
                 lines.Add(Last);
@@ -568,8 +791,17 @@ namespace EasyDesktop
 
         public static Image Get(Shortcut s, int size)
         {
-            if (s.Kind != "web")
-                try { return FromShell(s.ShellPath, size); } catch { }
+            string own = s.NewIcon ?? OwnIcon.Find(s.Name);
+            if (!string.IsNullOrEmpty(own))
+                try { using (var img = OwnIcon.Load(own)) return Fit(img, size); } catch { }
+
+            // Feltet "Internet" får browserens eget ikon, andre hjemmesider deres logo
+            string path = s.Kind == "mail" ? Outlook.Find() : s.Kind != "web" ? s.ShellPath : s.Name == "Internet" ? Browser.Exe() : null;
+            if (path != null)
+                try { return FromShell(path, size); } catch { }
+            if (s.Kind == "web" && s.Name != "Internet")
+                using (var logo = SiteIcon.Cached(s.Target))
+                    if (logo != null) return Fit(logo, size);
             return Letter(s, size);
         }
 
@@ -608,7 +840,20 @@ namespace EasyDesktop
             finally { DeleteObject(h); }
         }
 
-        // Hjemmesider får en farvet cirkel med det første bogstav
+        static Image Fit(Image img, int size)
+        {
+            var bmp = new Bitmap(size, size, PixelFormat.Format32bppPArgb);
+            float k = Math.Min((float)size / img.Width, (float)size / img.Height), w = img.Width * k, h = img.Height * k;
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.DrawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+            }
+            return bmp;
+        }
+
+        // Er der intet logo, vises en farvet cirkel med det første bogstav
         static Image Letter(Shortcut s, int size)
         {
             int sum = 0;
@@ -677,7 +922,26 @@ namespace EasyDesktop
                 if (s.Icon != null && s.Icon.Width == IconSize) continue;
                 if (s.Icon != null) s.Icon.Dispose();
                 s.Icon = Icons.Get(s, IconSize);
+                if (s.Kind == "web" && s.Name != "Internet") FetchLogo(s);
             }
+        }
+
+        void FetchLogo(Shortcut s)
+        {
+            SiteIcon.Fetch(s.Target, () =>
+            {
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        // Alle felter til samme side får logoet
+                        foreach (var t in Items.Where(i => i.Kind == "web" && i.Icon != null)) { t.Icon.Dispose(); t.Icon = null; }
+                        LoadIcons();
+                        Invalidate();
+                    });
+                }
+                catch (InvalidOperationException) { }    // vinduet er lukket eller ikke klar; logoet er gemt til næste gang
+            });
         }
 
         Rectangle Cell(int i)
@@ -1252,8 +1516,9 @@ namespace EasyDesktop
     {
         readonly Shortcut item;
         readonly TextBox name, url;
+        string icon;
 
-        public EditDialog(Shortcut s) : base(s.Name == "" ? "Tilføj hjemmeside" : "Ret genvej", 480, s.Kind == "web" ? 250 : 170)
+        public EditDialog(Shortcut s) : base(s.Name == "" ? "Tilføj hjemmeside" : "Ret genvej", 580, s.Kind == "web" ? 250 : 170)
         {
             item = s;
             Txt("Navn", 14);
@@ -1264,6 +1529,25 @@ namespace EasyDesktop
                 url = Box(s.Target, 120);
             }
             Buttons("Gem", (o, e) => Save());
+            icon = s.NewIcon;
+            var pick = new Btn("Vælg ikon", null);
+            var normal = new Btn("Almindeligt ikon", null);
+            pick.Click += (o, e) =>
+            {
+                using (var f = new OpenFileDialog { Title = "Vælg et ikon", Filter = "Ikoner og billeder|*.png;*.ico;*.jpg;*.jpeg" })
+                {
+                    if (f.ShowDialog(this) != DialogResult.OK) return;
+                    try { using (OwnIcon.Load(f.FileName)) { } }
+                    catch { MessageBox.Show(this, "Filen kan ikke bruges som ikon.", "EasyDesktop"); return; }
+                    icon = f.FileName;
+                    pick.Text = "Ikon valgt";
+                }
+            };
+            normal.Click += (o, e) => { icon = ""; pick.Text = "Vælg ikon"; normal.Text = "Almindeligt valgt"; };
+            pick.Location = new Point(Ui.U(20), ClientSize.Height - pick.Height - Ui.U(16));
+            normal.Location = new Point(pick.Right + Ui.U(8), pick.Top);
+            Controls.Add(pick);
+            if (OwnIcon.Find(s.Name) != null || !string.IsNullOrEmpty(s.NewIcon)) Controls.Add(normal);
         }
 
         void Save()
@@ -1283,6 +1567,9 @@ namespace EasyDesktop
                 if (n == "") n = u.Host.StartsWith("www.") ? u.Host.Substring(4) : u.Host;
             }
             if (n == "") { name.Focus(); return; }
+            // Ikonet hører til navnet, så det følger med, når feltet omdøbes
+            if (icon == null && item.Name != "" && n != item.Name) icon = OwnIcon.Find(item.Name);
+            item.NewIcon = icon;
             item.Name = n;
             item.Target = target;
             DialogResult = DialogResult.OK;
