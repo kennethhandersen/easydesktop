@@ -4,6 +4,14 @@
 
 En rolig startside til Windows 11, der fylder hele skærmen og har få, store genveje. Lavet til dem, der let kommer til at flytte eller slette noget: til daglig er alle felter låst, og intet kan trækkes væk.
 
+![EasyDesktop til daglig](billeder/daily.png)
+
+| Favoritter åbnet | Stedets navn og læs mere | Tilpas |
+|---|---|---|
+| ![Favoritter åbnet](billeder/favourites.png) | ![Stedets navn og læs mere](billeder/places.png) | ![Tilpas](billeder/editing.png) |
+
+*Baggrund, ikoner og overskrifter er eksempler, lavet til billederne.*
+
 - **Store felter** til programmer, hjemmesider, mapper og filer, med deres rigtige ikoner
 - **Låst til daglig**, og Alt+F4 lukker ikke programmet
 - **Hjemmesider åbner uden faner, adresselinje og favoritlinje**, i Edge eller Chrome
@@ -12,6 +20,8 @@ En rolig startside til Windows 11, der fylder hele skærmen og har få, store ge
 - **Favoritter** samlet i ét felt, op til 16
 - **Nyheder og sport:** et bredt felt med de tre nyeste overskrifter fra en side med RSS. Et klik viser flere overskrifter med stor skrift
 - **Egne baggrundsbilleder**, der skifter på hel time
+- **Billederne, som Windows bruger:** steder fra hele verden fra Windows-spotlight, med stedets navn og et link til at læse mere
+- **En hel mappe med billeder**, vist som en collage med 10 ad gangen
 - **Sprog:** dansk, engelsk og tysk
 
 ## Første gang

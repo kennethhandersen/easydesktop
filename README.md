@@ -4,6 +4,14 @@
 
 A calm full-screen start page for Windows 11 with a few big shortcuts. Made for people who easily move or delete things by accident: every tile is locked in daily use, and nothing can be dragged away.
 
+![EasyDesktop in daily use](billeder/daily.png)
+
+| Favourites opened | Name of the place and read more | Editing view |
+|---|---|---|
+| ![Favourites opened](billeder/favourites.png) | ![Name of the place and read more](billeder/places.png) | ![Editing view](billeder/editing.png) |
+
+*The background, icons and headlines are examples made for these pictures.*
+
 - **Big tiles** for programs, websites, folders and files, with their real icons
 - **Locked by default**, and Alt+F4 does not close it
 - **Websites open without tabs, address bar or bookmarks bar**, in Edge or Chrome
@@ -12,6 +20,8 @@ A calm full-screen start page for Windows 11 with a few big shortcuts. Made for 
 - **Favourites** collected in one tile, up to 16
 - **News and sport:** a wide tile with the three newest headlines from any site with RSS. A click shows more headlines in large type
 - **Your own background pictures**, changing on the hour
+- **The pictures Windows uses:** the places around the world from Windows spotlight, with the name of the place and a link to read more
+- **A whole folder of pictures**, shown as a collage of 10 at a time
 - **Languages:** Danish, English and German
 
 ## Install
