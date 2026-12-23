@@ -43,6 +43,18 @@ The **?** button in the editing view shows help and the version.
 - **Backup:** The button in the editing view saves everything in one ZIP file, which can also be restored on another PC. It can also bring back an earlier version or open the folder with the files.
 - **Your data** is in `%AppData%\EasyDesktop` and is not sent anywhere.
 
+## Web version
+
+The folder `web` holds a version that runs in the browser. It suits PCs where Smart App Control stops unknown programs, and iPhone, iPad and Android. It reads the same backup files.
+
+**Put it online (free with Cloudflare Pages):** Workers & Pages → Create → Pages → Connect to Git → choose the repo. Root directory: `web`. Build command: empty. Build output directory: `public`.
+
+- **On a PC:** Open the page in Edge → menu → Apps → Install this site as an app. Say yes to starting it at sign-in.
+- **On iPhone and iPad:** Open the page in Safari → Share → Add to Home Screen.
+- **Editing view:** Press and hold the clock for three seconds.
+- It cannot open Windows programs, close the pages it has opened or turn off the PC. The mail tile opens Gmail.
+- Shortcuts and pictures are kept only in the browser on each device. Take a backup before clearing browser data.
+
 ## Translate it
 
 The translations are plain text files in the folder `sprog`. Copy `en.txt` to for example `sv.txt` and translate the text to the right of `=>`. The first line, `Dansk`, is the name of the language.

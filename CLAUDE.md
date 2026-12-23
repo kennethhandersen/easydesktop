@@ -29,3 +29,10 @@ Fuldskærms-startside til Windows 11 med store genveje, til brugere, der let kom
 ## Data på pc'en
 
 `%AppData%\EasyDesktop`: `genveje.txt` (type, navn, mål adskilt af tab; et fjerde felt betyder, at linjen hører til gruppen ovenover), `indstillinger.txt`, `Kopier`, `Baggrunde`, `Ikoner`, `Logoer` og `Steder` (billeder fra Windows-spotlight; Microsofts tjeneste er ikke dokumenteret og kan ændre sig). Nye udgaver skal kunne læse gamle filer. Backup er en zip med de samme filer og mapper (uden `Kopier` og `Logoer`).
+
+## Webudgaven (`web`)
+
+- Almindelig HTML, CSS og JavaScript uden byggetrin i `web/public`; små hjælpere i `web/functions/api` (Cloudflare Pages Functions) henter nyheder, steder og logoer.
+- Samme format som Windows-udgaven: `genveje.txt` og backup-zip skal kunne flyttes begge veje. Ændres formatet det ene sted, skal det også ændres det andet.
+- Tekster skrives med `T('dansk')` og oversættes i `web/public/sprog.js`. Egen version i `VERSION` i `app.js`.
+- Tekst fra brugere og feeds sættes kun ind med `textContent`, og adresser skal gennem `sikker()` eller `offentlig()`.

@@ -43,6 +43,18 @@ Knappen **?** i Tilpas viser hjælp og version.
 - **Backup:** Knappen i Tilpas gemmer det hele i én zip-fil, som også kan hentes på en anden pc. Den kan også gå tilbage til en tidligere udgave eller åbne mappen med filerne.
 - **Dine data** ligger i `%AppData%\EasyDesktop` og sendes ingen steder hen.
 
+## Webudgaven
+
+I mappen `web` ligger en udgave, der kører i browseren. Den passer til pc'er, hvor Smart App Control stopper ukendte programmer, og til iPhone, iPad og Android. Den læser de samme backup-filer.
+
+**Læg den på nettet (gratis med Cloudflare Pages):** Workers & Pages → Create → Pages → Connect to Git → vælg repoet. Root directory: `web`. Build command: tom. Build output directory: `public`.
+
+- **På en pc:** Åbn siden i Edge → menuen → Apps → Installér dette websted som en app. Sig ja til at starte den automatisk ved login.
+- **På iPhone og iPad:** Åbn siden i Safari → Del → Føj til hjemmeskærm.
+- **Tilpas:** Hold uret nede i tre sekunder.
+- Den kan ikke åbne Windows-programmer, lukke de sider, den har åbnet, eller slukke pc'en. Mailfeltet åbner Gmail.
+- Genveje og billeder gemmes kun i browseren på den enkelte enhed. Tag en backup, før browserdata slettes.
+
 ## Oversæt den
 
 Oversættelserne er almindelige tekstfiler i mappen `sprog`. Kopier `en.txt` til for eksempel `sv.txt`, og oversæt teksten til højre for `=>`. Den første linje, `Dansk`, er sprogets navn.
