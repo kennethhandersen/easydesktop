@@ -27,14 +27,14 @@ using Microsoft.Win32;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
-[assembly: AssemblyVersion("1.8.0.0")]
-[assembly: AssemblyFileVersion("1.8.0.0")]
+[assembly: AssemblyVersion("1.9.0.0")]
+[assembly: AssemblyFileVersion("1.9.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.8.0";
+        public const string Version = "1.9.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -721,58 +721,102 @@ namespace EasyDesktop
         }
     }
 
-    // Det baggrundsbillede, Windows selv viser. Er det Windows-spotlight, skiftes der mellem
-    // de steder, som Windows har hentet; ellers følger det bare med skrivebordet.
-    static class WindowsPicture
+    // Steder fra hele verden: de samme billeder som Windows-spotlight, med navn og et link til at læse mere.
+    // Hentes fra Microsoft, fire ad gangen, og gemmes, så de også kan vises uden net.
+    static class Spotlight
     {
-        public const string Choice = "windows:";
+        public const string Choice = "spotlight:";
+        const string Source = "https://fd.api.iris.microsoft.com/v4/api/selection?&placement=88000820&bcnt=4&fmt=json&country={0}&locale={1}";
+        const int Keep = 24;
+        static readonly string Dir = Path.Combine(Store.Dir, "Steder");
+        static readonly string ListFile = Path.Combine(Dir, "steder.txt");
+        static DateTime lastTry = DateTime.MinValue;
 
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        static extern bool SystemParametersInfo(int action, int size, StringBuilder path, int flags);
+        public class Place { public string File, Title, Credit, Link; }
 
-        static string[] places = new string[0];
-        static int placesPage = -1;
-
-        public static string Now(int page)
-        {
-            string current = "";
-            try
-            {
-                var b = new StringBuilder(1024);
-                if (SystemParametersInfo(0x73, b.Capacity, b, 0)) current = b.ToString();    // 0x73 = hent skrivebordets baggrund
-            }
-            catch { }
-
-            int i = current.IndexOf("\\IrisService\\", StringComparison.OrdinalIgnoreCase);
-            if (i > 0)
-            {
-                if (placesPage != page) { placesPage = page; places = Places(current.Substring(0, i + 12)); }
-                if (places.Length > 0) return places[page % places.Length];
-            }
-            if (current != "" && File.Exists(current)) return current;
-            string copy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Themes\TranscodedWallpaper");
-            return current != "" && File.Exists(copy) ? copy : "";
-        }
-
-        static string[] Places(string dir)
+        static List<Place> Load()
         {
             try
             {
-                return Directory.GetFiles(dir, "*.jpg", SearchOption.AllDirectories).OrderByDescending(File.GetLastWriteTimeUtc).Take(20).Where(IsWide).ToArray();
+                return System.IO.File.ReadAllLines(ListFile, Encoding.UTF8).Select(l => l.Split('\t')).Where(p => p.Length == 4)
+                    .Select(p => new Place { File = Path.Combine(Dir, p[0]), Title = p[1], Credit = p[2], Link = p[3] })
+                    .Where(p => System.IO.File.Exists(p.File)).ToList();
             }
-            catch { return new string[0]; }
+            catch { return new List<Place>(); }
         }
 
-        // De høje udgaver til telefoner og de små sorteres fra
-        static bool IsWide(string file)
+        public static Place Now(int page)
         {
-            try
-            {
-                using (var f = File.OpenRead(file))
-                using (var img = Image.FromStream(f, false, false)) return img.Width >= 1600 && img.Width > img.Height;
-            }
-            catch { return false; }
+            var all = Load();
+            return all.Count == 0 ? null : all[page % all.Count];
         }
+
+        // Henter nye billeder hver sjette time. done kaldes kun, når der er prøvet, og fortæller, om det gik godt.
+        public static void Refresh(Control ui, Action<bool> done)
+        {
+            bool have = Load().Count > 0;
+            if (DateTime.UtcNow - lastTry < TimeSpan.FromMinutes(10)) return;
+            try { if (have && DateTime.UtcNow - System.IO.File.GetLastWriteTimeUtc(ListFile) < TimeSpan.FromHours(6)) return; } catch { }
+            lastTry = DateTime.UtcNow;
+            string culture = L.Culture.Name;
+            ThreadPool.QueueUserWorkItem(x =>
+            {
+                bool ok = false;
+                try { ok = Fetch(culture); } catch { }
+                try { ui.BeginInvoke((MethodInvoker)delegate { done(ok); }); }
+                catch (InvalidOperationException) { }
+            });
+        }
+
+        public static void RetryNow() { lastTry = DateTime.MinValue; }
+
+        static bool Fetch(string culture)
+        {
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;     // TLS 1.2
+            Directory.CreateDirectory(Dir);
+            var fresh = new List<Place>();
+            var json = new System.Web.Script.Serialization.JavaScriptSerializer();
+            string text;
+            using (var c = new SiteIcon.Client()) text = Encoding.UTF8.GetString(c.DownloadData(string.Format(Source, culture.Substring(culture.Length - 2), culture)));
+            foreach (var item in (System.Collections.IEnumerable)Get(json.DeserializeObject(text), "batchrsp", "items"))
+                try
+                {
+                    // Hvert billede er selv en JSON-tekst inde i svaret
+                    var ad = Get(json.DeserializeObject((string)Get(item, "item")), "ad");
+                    var image = new Uri((string)Get(ad, "landscapeImage", "asset"));
+                    var link = new Uri(((string)Get(ad, "ctaUri")).Replace("microsoft-edge:", ""));
+                    if (image.Scheme != Uri.UriSchemeHttps || link.Scheme != Uri.UriSchemeHttps) continue;
+
+                    // Navnet på brugerens sprog står i linkets søgeord; ellers bruges den engelske tekst
+                    var q = Regex.Match(link.Query, "[?&]q=([^&]+)");
+                    string title = q.Success ? Uri.UnescapeDataString(q.Groups[1].Value.Replace('+', ' ')) : Line((string)Get(ad, "iconHoverText"));
+                    string name = Regex.Replace(Path.GetFileName(image.AbsolutePath), "[^A-Za-z0-9._-]", "_"), file = Path.Combine(Dir, name);
+                    if (!System.IO.File.Exists(file))
+                    {
+                        byte[] data;
+                        using (var c = new SiteIcon.Client()) data = c.DownloadData(image);
+                        using (Image.FromStream(new MemoryStream(data))) { }      // fejler, hvis det ikke er et billede
+                        System.IO.File.WriteAllBytes(file, data);
+                    }
+                    fresh.Add(new Place { File = file, Title = Clean(title), Credit = Clean((string)Get(ad, "copyright")), Link = link.AbsoluteUri });
+                }
+                catch { }
+            if (fresh.Count == 0) return false;
+
+            var all = fresh.Concat(Load().Where(o => !fresh.Any(f => f.File == o.File))).Take(Keep).ToList();
+            System.IO.File.WriteAllLines(ListFile, all.Select(p => Path.GetFileName(p.File) + "\t" + p.Title + "\t" + p.Credit + "\t" + p.Link).ToArray(), new UTF8Encoding(false));
+            foreach (var f in Directory.GetFiles(Dir)) if (f != ListFile && !all.Any(p => p.File == f)) try { System.IO.File.Delete(f); } catch { }
+            return true;
+        }
+
+        static object Get(object o, params string[] path)
+        {
+            foreach (var p in path) o = ((Dictionary<string, object>)o)[p];
+            return o;
+        }
+
+        static string Line(string s) { return (s ?? "").Split('\r', '\n')[0]; }
+        static string Clean(string s) { return Regex.Replace(s ?? "", "\\s+", " ").Trim(); }
     }
 
     // Ser efter en ny version i repoet. Versionen læses direkte i kildefilen på main,
@@ -835,7 +879,7 @@ namespace EasyDesktop
                         if (line.StartsWith("stoerrelse=") && int.TryParse(line.Substring(11), out n)) TileSize = Math.Max(0, Math.Min(2, n));
                         if (line.StartsWith("moerk=")) Dark = line.Substring(6) == "1";
                         if (line.StartsWith("fuldskaerm=")) FullScreen = line.Substring(11) == "1";
-                        if (line.StartsWith("mappe=")) PictureFolder = line.Substring(6).Trim();
+                        if (line.StartsWith("mappe=")) PictureFolder = line.Substring(6).Trim().Replace("windows:", Spotlight.Choice);     // "windows:" er fra 1.8
                         if (line.StartsWith("sprog=")) Lang = line.Substring(6).Trim();
                     }
             }
@@ -952,7 +996,6 @@ namespace EasyDesktop
 
         public static string PictureNow()
         {
-            if (PictureFolder == WindowsPicture.Choice) return WindowsPicture.Now(Collage.Page);
             var files = PictureFiles();
             if (files.Length == 0) return "";
             return files[PictureStep % files.Length];
@@ -1400,7 +1443,7 @@ namespace EasyDesktop
             feedback.Tick += (s, e) =>
             {
                 Invalidate();
-                if (Shortcut.Flat(Items).Concat(Items.SelectMany(n => n.News)).Any(IsOpening)) return;
+                if (Shortcut.Flat(Items).Concat(Items.SelectMany(n => n.News)).Any(IsOpening) || (place != null && IsOpening(place))) return;
                 feedback.Stop();
                 CloseGroup();
             };
@@ -1483,6 +1526,46 @@ namespace EasyDesktop
 
         Rectangle EditBtn(Rectangle r) { return new Rectangle(r.X + Ui.U(10), r.Bottom - Ui.U(50), r.Width / 2 - Ui.U(14), Ui.U(40)); }
         Rectangle RemoveBtn(Rectangle r) { return new Rectangle(r.X + r.Width / 2 + Ui.U(4), r.Bottom - Ui.U(50), r.Width / 2 - Ui.U(14), Ui.U(40)); }
+
+        // Navnet på stedet i baggrunden. Et klik åbner en side, hvor man kan læse mere.
+        Shortcut place;
+        string credit = "";
+        bool overPlace;
+
+        public void ShowPlace(Spotlight.Place p)
+        {
+            place = p == null ? null : new Shortcut("web", p.Title, p.Link);
+            credit = p == null ? "" : p.Credit;
+            Invalidate();
+        }
+
+        // Øverst til højre på billedet. Tom, når den ikke skal vises, eller hvis den ville dække et felt.
+        Rectangle PlaceBox()
+        {
+            if (place == null || Editing || group != null || Parent == null) return Rectangle.Empty;
+            int w = Math.Min(Ui.U(430), Width - 2 * Gap);
+            var r = new Rectangle(Width - w - Ui.U(24), -Top + Ui.U(18), w, Ui.U(104));
+            for (int i = 0; i < Count; i++) if (Cell(i).IntersectsWith(r)) return Rectangle.Empty;
+            return r;
+        }
+
+        void PaintPlace(Graphics g)
+        {
+            var r = PlaceBox();
+            if (r.IsEmpty) return;
+            bool opening = IsOpening(place);
+            Ui.Box(g, r, 14, Color.FromArgb(overPlace ? 255 : 225, Ui.Card), overPlace || opening ? Ui.Accent : Ui.Border, overPlace || opening ? 3 : 1);
+            int x = r.X + Ui.U(16), w = r.Width - Ui.U(32);
+            using (var big = new Font("Segoe UI", 14f, FontStyle.Bold))
+            using (var mid = new Font("Segoe UI", 12f))
+            using (var small = new Font("Segoe UI", 8.5f))
+            {
+                var how = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
+                TextRenderer.DrawText(g, place.Name, big, new Rectangle(x, r.Y + Ui.U(8), w, Ui.U(34)), Ui.Txt, how);
+                TextRenderer.DrawText(g, opening ? L.T("Åbner…") : L.T("Tryk her for at læse mere"), mid, new Rectangle(x, r.Y + Ui.U(42), w, Ui.U(28)), Ui.Accent, how);
+                TextRenderer.DrawText(g, credit, small, new Rectangle(x, r.Y + Ui.U(72), w, Ui.U(22)), Ui.Dim, how);
+            }
+        }
 
         // Det, der vises i den åbne gruppe eller det åbne nyhedsfelt
         List<Shortcut> Shown { get { return group.IsNews ? group.News.Take(NewsRows).ToList() : group.Children; } }
@@ -1568,6 +1651,7 @@ namespace EasyDesktop
             }
             if (!Editing && Items.Count == 0)
                 Label(g, L.T("Tryk Ctrl+Shift+T for at tilføje genveje"), ClientRectangle, Ui.Dim, 16f, FontStyle.Regular);
+            PaintPlace(g);
             if (group != null) PaintGroup(g);
         }
 
@@ -1693,6 +1777,8 @@ namespace EasyDesktop
             mouse = e.Location;
             if (grabbed >= 0 && !dragging && Math.Abs(e.X - down.X) + Math.Abs(e.Y - down.Y) > Ui.U(10)) dragging = true;
             int hit = Hit(e.Location);
+            bool on = PlaceBox().Contains(e.Location);
+            if (on != overPlace) { overPlace = on; Cursor = on ? Cursors.Hand : Cursors.Default; Invalidate(); }
             if (dragging)
             {
                 if (hit >= 0 && hit < Items.Count && hit != grabbed)
@@ -1716,6 +1802,7 @@ namespace EasyDesktop
         {
             base.OnMouseLeave(e);
             over = -1;
+            overPlace = false;
             Invalidate();
         }
 
@@ -1749,6 +1836,7 @@ namespace EasyDesktop
                 else if (hit == Hit(down)) Launch(Shown[hit]);
                 return;
             }
+            if (PlaceBox().Contains(e.Location) && PlaceBox().Contains(down)) { Launch(place); return; }
             if (hit < 0 || hit != Hit(down)) return;
             if (hit == Items.Count) { if (AddClicked != null) AddClicked(); return; }
             var s = Items[hit];
@@ -1995,7 +2083,7 @@ namespace EasyDesktop
         bool UseFolder()
         {
             string folder = Store.PictureFolder;
-            if (folder == "" || folder == WindowsPicture.Choice || noPictures == folder || !Directory.Exists(folder)) return false;
+            if (folder == "" || folder == Spotlight.Choice || noPictures == folder || !Directory.Exists(folder)) return false;
             if (!IsHandleCreated || WindowState == FormWindowState.Minimized) return true;
             var size = ClientSize;
             int bottom = board.RowHeight;
@@ -2022,8 +2110,21 @@ namespace EasyDesktop
 
         void UsePicture()
         {
+            Spotlight.Place place = null;
+            if (Store.PictureFolder == Spotlight.Choice)
+            {
+                place = Spotlight.Now(Collage.Page);
+                Spotlight.Refresh(this, ok =>
+                {
+                    if (Store.PictureFolder != Spotlight.Choice) return;
+                    if (ok) UsePicture();
+                    else if (board.Editing && Spotlight.Now(0) == null)
+                        MessageBox.Show(this, L.T("Billederne kunne ikke hentes. Programmet prøver selv igen senere."), "EasyDesktop");
+                });
+            }
+            board.ShowPlace(place);
             if (UseFolder()) return;
-            string file = Store.PictureNow();
+            string file = place != null ? place.File : Store.PictureNow();
             string key = file == "" ? "" : file + "|" + File.GetLastWriteTimeUtc(file).Ticks;     // samme fil kan få nyt indhold
             if (key == pictureFile && picture != null) return;
             if (picture != null) { picture.Dispose(); picture = null; }
@@ -2036,7 +2137,7 @@ namespace EasyDesktop
         void PickPicture()
         {
             using (var d = new ChoiceDialog(L.T("Baggrund"), L.T("Hvad skal være i baggrunden?"), 
-                new[] { L.T("Vælg et eller flere billeder"), L.T("Vælg en mappe med billeder"), L.T("Samme baggrund som Windows"), L.T("Fjern mine billeder") }, new[] { "vælg", "mappe", "windows", "fjern" }))
+                new[] { L.T("Vælg et eller flere billeder"), L.T("Vælg en mappe med billeder"), L.T("Steder fra hele verden"), L.T("Fjern mine billeder") }, new[] { "vælg", "mappe", "windows", "fjern" }))
             using (var f = new OpenFileDialog { Title = L.T("Vælg et eller flere billeder"), Multiselect = true, Filter = L.T("Billeder") + "|*.jpg;*.jpeg;*.png;*.bmp" })
                 try
                 {
@@ -2045,7 +2146,7 @@ namespace EasyDesktop
                     noPictures = "";
                     if (d.Choice == "mappe")
                     {
-                        using (var m = new FolderBrowserDialog { Description = L.T("10 billeder ad gangen, også fra undermapper. Der skiftes hvert kvarter."), SelectedPath = Store.PictureFolder == WindowsPicture.Choice ? "" : Store.PictureFolder })
+                        using (var m = new FolderBrowserDialog { Description = L.T("10 billeder ad gangen, også fra undermapper. Der skiftes hvert kvarter."), SelectedPath = Store.PictureFolder == Spotlight.Choice ? "" : Store.PictureFolder })
                         {
                             if (m.ShowDialog(this) != DialogResult.OK) return;
                             Store.PictureFolder = m.SelectedPath;
@@ -2055,12 +2156,8 @@ namespace EasyDesktop
                     }
                     if (d.Choice == "windows")
                     {
-                        if (WindowsPicture.Now(Collage.Page) == "")
-                        {
-                            MessageBox.Show(this, L.T("Windows har ikke noget baggrundsbillede lige nu. Vælg et under Indstillinger, Tilpasning, Baggrund. Windows-spotlight viser forskellige steder i verden."), "EasyDesktop");
-                            return;
-                        }
-                        Store.PictureFolder = WindowsPicture.Choice;
+                        Spotlight.RetryNow();
+                        Store.PictureFolder = Spotlight.Choice;
                         pictureFile = "";
                         UsePicture();
                         ShowAll();

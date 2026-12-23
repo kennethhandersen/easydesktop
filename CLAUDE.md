@@ -28,4 +28,4 @@ Fuldskærms-startside til Windows 11 med store genveje, til brugere, der let kom
 
 ## Data på pc'en
 
-`%AppData%\EasyDesktop`: `genveje.txt` (type, navn, mål adskilt af tab; et fjerde felt betyder, at linjen hører til gruppen ovenover), `indstillinger.txt`, `Kopier`, `Baggrunde`, `Ikoner` og `Logoer`. Nye udgaver skal kunne læse gamle filer. Backup er en zip med de samme filer og mapper (uden `Kopier` og `Logoer`).
+`%AppData%\EasyDesktop`: `genveje.txt` (type, navn, mål adskilt af tab; et fjerde felt betyder, at linjen hører til gruppen ovenover), `indstillinger.txt`, `Kopier`, `Baggrunde`, `Ikoner`, `Logoer` og `Steder` (billeder fra Windows-spotlight; Microsofts tjeneste er ikke dokumenteret og kan ændre sig). Nye udgaver skal kunne læse gamle filer. Backup er en zip med de samme filer og mapper (uden `Kopier` og `Logoer`).

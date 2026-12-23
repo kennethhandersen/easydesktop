@@ -68,8 +68,9 @@ Klik på et felt for at åbne det.\n\nStart forfra lukker de sider, programmet h
 Luk => Schließen
 Vælg en mappe med billeder => Ordner mit Bildern wählen
 10 billeder ad gangen, også fra undermapper. Der skiftes hvert kvarter. => 10 Bilder auf einmal, auch aus Unterordnern. Gewechselt wird alle 15 Minuten.
-Samme baggrund som Windows => Gleicher Hintergrund wie Windows
-Windows har ikke noget baggrundsbillede lige nu. Vælg et under Indstillinger, Tilpasning, Baggrund. Windows-spotlight viser forskellige steder i verden. => Windows hat zurzeit kein Hintergrundbild. Wählen Sie eines unter Einstellungen, Personalisierung, Hintergrund. Windows-Blickpunkt zeigt verschiedene Orte der Welt.
+Steder fra hele verden => Orte aus aller Welt
+Tryk her for at læse mere => Hier klicken, um mehr zu lesen
+Billederne kunne ikke hentes. Programmet prøver selv igen senere. => Die Bilder konnten nicht geladen werden. Das Programm versucht es später erneut.
 Der er ingen billeder i mappen, som kan vises. => Der Ordner enthält keine Bilder, die angezeigt werden können.
 Backup => Sicherung
 Gem en backup => Sicherung speichern
