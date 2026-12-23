@@ -27,14 +27,15 @@ using Microsoft.Win32;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
-[assembly: AssemblyVersion("1.10.0.0")]
-[assembly: AssemblyFileVersion("1.10.0.0")]
+[assembly: AssemblyProduct("EasyDesktop")]
+[assembly: AssemblyVersion("1.10.1.0")]
+[assembly: AssemblyFileVersion("1.10.1.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.10.0";
+        public const string Version = "1.10.1";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -2277,7 +2278,13 @@ namespace EasyDesktop
         {
             if (!Store.Save(Items)) return;
             string bat = Path.Combine(Application.StartupPath, "Opdater.bat");
-            if (!File.Exists(bat)) { MessageBox.Show(this, L.T("Opdater.bat mangler i programmets mappe."), "EasyDesktop"); return; }
+            if (!File.Exists(bat))
+            {
+                // Hentet som færdigt program: den nye version ligger under Releases
+                try { Process.Start(new ProcessStartInfo("https://github.com/kennethhandersen/easydesktop/releases/latest") { UseShellExecute = true }); }
+                catch (Exception ex) { MessageBox.Show(this, ex.Message, "EasyDesktop"); }
+                return;
+            }
             if (MessageBox.Show(this, L.T("Hent den nyeste version nu?\n\nProgrammet lukker og åbner igen. Genvejene bliver, som de er."),
                 "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
             try { Process.Start(new ProcessStartInfo(bat) { UseShellExecute = true, WorkingDirectory = Application.StartupPath }); }

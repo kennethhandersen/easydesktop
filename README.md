@@ -22,6 +22,8 @@ A calm full-screen start page for Windows 11 with a few big shortcuts. Made for 
 
 The first time, the program opens in the editing view. Set up the tiles and choose **Save and lock**.
 
+Or download the finished program from [Releases](https://github.com/kennethhandersen/easydesktop/releases). It is not signed yet, so Windows may warn about it, and Smart App Control may stop it.
+
 ## Keys
 
 | Key | What it does |
@@ -43,6 +45,17 @@ The **?** button in the editing view shows help and the version.
 - **Backup:** The button in the editing view saves everything in one ZIP file, which can also be restored on another PC. It can also bring back an earlier version or open the folder with the files.
 - **Your data** is in `%AppData%\EasyDesktop` and is not sent anywhere.
 
+## Privacy
+
+Nothing about you or your use is collected. The program goes online only for:
+
+- the logos of the websites you add, fetched from the sites themselves
+- headlines, from the feeds you choose
+- places around the world, from Microsoft, if you choose that background
+- the version number here on GitHub, to see if there is a new version
+
+As with any website, they can see your IP address. The web version fetches logos, headlines and the list of places through its own server.
+
 ## Web version
 
 The folder `web` holds a version that runs in the browser. It suits PCs where Smart App Control stops unknown programs, and iPhone, iPad and Android. It reads the same backup files.
@@ -54,6 +67,10 @@ The folder `web` holds a version that runs in the browser. It suits PCs where Sm
 - **Editing view:** Press and hold the clock for three seconds.
 - It cannot open Windows programs, close the pages it has opened or turn off the PC. The mail tile opens Gmail.
 - Shortcuts and pictures are kept only in the browser on each device. Take a backup before clearing browser data.
+
+## Licence
+
+[MIT](LICENSE)
 
 ## Translate it
 

@@ -22,6 +22,8 @@ En rolig startside til Windows 11, der fylder hele skærmen og har få, store ge
 
 Første gang åbner programmet i Tilpas. Sæt felterne op, og tryk på **Gem og lås**.
 
+Eller hent det færdige program under [Releases](https://github.com/kennethhandersen/easydesktop/releases). Det er ikke signeret endnu, så Windows kan advare om det, og Smart App Control kan stoppe det.
+
 ## Taster
 
 | Tast | Hvad den gør |
@@ -43,6 +45,17 @@ Knappen **?** i Tilpas viser hjælp og version.
 - **Backup:** Knappen i Tilpas gemmer det hele i én zip-fil, som også kan hentes på en anden pc. Den kan også gå tilbage til en tidligere udgave eller åbne mappen med filerne.
 - **Dine data** ligger i `%AppData%\EasyDesktop` og sendes ingen steder hen.
 
+## Privatliv
+
+Der indsamles intet om dig eller din brug. Programmet går kun på nettet efter:
+
+- logoer til de hjemmesider, du tilføjer, fra siderne selv
+- overskrifter fra de nyhedskilder, du vælger
+- steder fra hele verden, fra Microsoft, hvis du vælger den baggrund
+- versionsnummeret her på GitHub for at se, om der er en ny version
+
+De kan, som alle hjemmesider, se din IP-adresse. Webudgaven henter logoer, overskrifter og listen over steder gennem sin egen server.
+
 ## Webudgaven
 
 I mappen `web` ligger en udgave, der kører i browseren. Den passer til pc'er, hvor Smart App Control stopper ukendte programmer, og til iPhone, iPad og Android. Den læser de samme backup-filer.
@@ -54,6 +67,10 @@ I mappen `web` ligger en udgave, der kører i browseren. Den passer til pc'er, h
 - **Tilpas:** Hold uret nede i tre sekunder.
 - Den kan ikke åbne Windows-programmer, lukke de sider, den har åbnet, eller slukke pc'en. Mailfeltet åbner Gmail.
 - Genveje og billeder gemmes kun i browseren på den enkelte enhed. Tag en backup, før browserdata slettes.
+
+## Licens
+
+[MIT](LICENSE)
 
 ## Oversæt den
 

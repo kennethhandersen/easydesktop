@@ -51,7 +51,6 @@ Hvad vil du? => Was möchten Sie tun?
 Genstart => Neu starten
 Fortryd => Abbrechen
 Det kunne ikke ændres.\n\n => Die Einstellung konnte nicht geändert werden.\n\n
-Opdater.bat mangler i programmets mappe. => Opdater.bat fehlt im Programmordner.
 Hent den nyeste version nu?\n\nProgrammet lukker og åbner igen. Genvejene bliver, som de er. => Jetzt die neueste Version laden?\n\nDas Programm wird geschlossen und neu geöffnet. Ihre Verknüpfungen bleiben erhalten.
 Den kunne ikke tilføjes.\n\n => Das Element konnte nicht hinzugefügt werden.\n\n
 Tilføj genvej => Verknüpfung hinzufügen

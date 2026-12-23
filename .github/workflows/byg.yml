@@ -1,0 +1,43 @@
+name: Byg
+
+# Bygger EasyDesktop.exe ved hver ændring på main og lægger den under Releases,
+# når versionen i EasyDesktop.cs er ny.
+on:
+  push:
+    branches: [main]
+    paths: ['EasyDesktop.cs', 'easydesktop.ico', 'sprog/**', '.github/workflows/byg.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: byg
+
+jobs:
+  byg:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Byg
+        shell: pwsh
+        run: |
+          # samme compiler og valg som i Byg.bat
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize /codepage:65001 /r:System.IO.Compression.dll /r:System.Web.Extensions.dll /win32icon:easydesktop.ico /out:EasyDesktop.exe EasyDesktop.cs
+          if ($LASTEXITCODE) { exit 1 }
+          $v = [regex]::Match((Get-Content EasyDesktop.cs -Raw), 'const string Version = "([0-9.]+)"').Groups[1].Value
+          $fil = (Get-Item EasyDesktop.exe).VersionInfo.FileVersion
+          if (-not $v -or $fil -ne "$v.0") { throw "Versionerne passer ikke sammen: $v og $fil" }
+          New-Item -ItemType Directory pakke\EasyDesktop | Out-Null
+          Copy-Item EasyDesktop.exe, sprog, README.md, README.da.md, LICENSE pakke\EasyDesktop -Recurse
+          Compress-Archive pakke\EasyDesktop "EasyDesktop-$v.zip"
+          "VERSION=$v" >> $env:GITHUB_ENV
+      - name: Læg under Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tags = gh release list --limit 200 --json tagName --jq '.[].tagName'
+          if ($LASTEXITCODE) { exit 1 }
+          if ($tags -contains "v$env:VERSION") { "v$env:VERSION findes allerede"; exit 0 }
+          gh release create "v$env:VERSION" "EasyDesktop-$env:VERSION.zip" --target $env:GITHUB_SHA --title "EasyDesktop $env:VERSION" --generate-notes

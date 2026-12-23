@@ -51,7 +51,6 @@ Hvad vil du? => What would you like to do?
 Genstart => Restart
 Fortryd => Cancel
 Det kunne ikke ændres.\n\n => It could not be changed.\n\n
-Opdater.bat mangler i programmets mappe. => Opdater.bat is missing from the program folder.
 Hent den nyeste version nu?\n\nProgrammet lukker og åbner igen. Genvejene bliver, som de er. => Get the newest version now?\n\nThe program closes and opens again. Your shortcuts stay as they are.
 Den kunne ikke tilføjes.\n\n => It could not be added.\n\n
 Tilføj genvej => Add shortcut
