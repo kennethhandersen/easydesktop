@@ -1,7 +1,7 @@
 // EasyDesktop på nettet - store genveje, låst til daglig. Følger Windows-udgaven (EasyDesktop.cs) og læser de samme backup-filer.
 // Teksterne er på dansk og er samtidig nøglen til oversættelserne i sprog.js.
 'use strict';
-const VERSION = '1.0.0', MAX = 16;
+const VERSION = '1.1.0', MAX = 16;
 const $ = q => document.querySelector(q);
 const el = (tag, o = {}, ...børn) => { const e = Object.assign(document.createElement(tag), o); e.append(...børn); return e; };
 const knap = (tekst, klik, klasse = '') => el('button', { type: 'button', textContent: tekst, onclick: klik, className: klasse });
@@ -135,9 +135,10 @@ function felt(f, klik) {
 function vis() {
   const r = document.documentElement;
   r.className = [['lille', '', 'stor'][ind.størrelse], ind.mørk ? 'moerk' : ''].join(' ').trim();
+  const videre = ind.baggrund === 'billeder' ? '' : knap(T(ind.baggrund === 'steder' ? 'Næste billede' : 'Næste billeder'), næste);
   $('#knapper').replaceChildren(...(retter
-    ? [knap('?', hjælp), knap(T('Fortryd alt'), async () => { if (await spørg(T('Gå tilbage til det, der sidst blev gemt?'))) forfra(); }), knap(T('Gem og lås'), lås, 'vigtig')]
-    : [document.fullscreenEnabled && !mobil ? knap(T('Fuld skærm'), () => document.fullscreenElement ? document.exitFullscreen() : r.requestFullscreen()) : '', knap(T('Start forfra'), forfra)]).filter(Boolean));
+    ? [videre, knap('?', hjælp), knap(T('Fortryd alt'), async () => { if (await spørg(T('Gå tilbage til det, der sidst blev gemt?'))) forfra(); }), knap(T('Gem og lås'), lås, 'vigtig')]
+    : [videre, document.fullscreenEnabled && !mobil ? knap(T('Fuld skærm'), () => document.fullscreenElement ? document.exitFullscreen() : r.requestFullscreen()) : '', knap(T('Start forfra'), forfra)]).filter(Boolean));
   const t = $('#tilpas'); t.hidden = !retter;
   if (retter) t.replaceChildren(
     knap(T(['Størrelse: Lille', 'Størrelse: Mellem', 'Størrelse: Stor'][ind.størrelse]), () => { ind.størrelse = (ind.størrelse + 1) % 3; vis(); }),
@@ -286,12 +287,14 @@ async function hentNyheder() {
 
 // ---------- baggrund ----------
 let sted = null;
-const kvarter = () => Math.floor(Date.now() / 900000), time = t => Math.floor(t / 3600000);
+let ryk = 0;     // rykkes, når der trykkes på Næste billeder; de nye bliver stående et helt kvarter
+const kvarter = () => Math.floor((Date.now() + ryk) / 900000), time = t => Math.floor(t / 3600000);
 async function mindre(blob, max, type = 'image/jpeg') {
   const b = await createImageBitmap(blob, { imageOrientation: 'from-image' }), k = Math.min(1, max / Math.max(b.width, b.height));
   const c = el('canvas', { width: Math.max(1, b.width * k), height: Math.max(1, b.height * k) }); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
   return new Promise((ok, fejl) => c.toBlob(x => x ? ok(x) : fejl(), type, .88));
 }
+function næste() { ryk += 900000 - (Date.now() + ryk) % 900000; baggrund(); }
 async function vælgBaggrund() {
   const v = await vælg(T('Hvad skal være i baggrunden?'), [[T('Vælg et eller flere billeder'), 'billeder'], [T('Mange billeder, 10 ad gangen'), 'collage'], [T('Steder fra hele verden'), 'steder'], [T('Fjern mine billeder'), 'fjern']]);
   if (!v) return;
@@ -301,6 +304,7 @@ async function vælgBaggrund() {
     if (v !== 'fjern') {
       const f = (await filvalg('image/*', true)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 400);
       if (!f.length) return;
+      if (v === 'collage') for (let i = f.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [f[i], f[j]] = [f[j], f[i]]; }     // blandes, som i Windows-udgaven
       for (const x of f) try { par.push([String(par.length).padStart(3, '0'), await mindre(x, v === 'collage' ? 900 : 2560)]); } catch { }
       if (!par.length) { await besked(T('Billederne kunne ikke bruges.')); return; }
     }
@@ -308,7 +312,7 @@ async function vælgBaggrund() {
     ind.baggrund = v === 'collage' ? v : 'billeder'; navigator.storage?.persist?.();
   }
   gem('indstillinger', JSON.stringify({ ...JSON.parse(hent('indstillinger') || '{}'), baggrund: ind.baggrund }));
-  billedStart = Date.now(); billedNøgle = ''; baggrund();
+  billedStart = Date.now(); billedNøgle = ''; vis(); baggrund();
 }
 let billedUrl = null;
 function sætBillede(url, ejer) { const g = billedUrl; $('#bag').replaceChildren(); $('#bag').style.backgroundImage = url ? `url("${url}")` : ''; billedUrl = ejer ? url : null; if (g) URL.revokeObjectURL(g); }

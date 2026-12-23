@@ -27,14 +27,14 @@ using Microsoft.Win32;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
-[assembly: AssemblyVersion("1.9.0.0")]
-[assembly: AssemblyFileVersion("1.9.0.0")]
+[assembly: AssemblyVersion("1.10.0.0")]
+[assembly: AssemblyFileVersion("1.10.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.9.0";
+        public const string Version = "1.10.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -581,8 +581,14 @@ namespace EasyDesktop
         const int PerPage = 10;
         static readonly string[] Types = { ".jpg", ".jpeg", ".png", ".bmp", ".heic" };
 
+        const long Quarter = 15 * TimeSpan.TicksPerMinute;
+        static long shift;      // rykkes, når der trykkes på Næste billeder
+
         // En ny side hvert kvarter
-        public static int Page { get { return (int)(DateTime.UtcNow.Ticks / (15 * TimeSpan.TicksPerMinute)); } }
+        public static int Page { get { return (int)((DateTime.UtcNow.Ticks + shift) / Quarter); } }
+
+        // Gå til næste side nu. Den bliver stående et helt kvarter.
+        public static void Next() { shift += Quarter - (DateTime.UtcNow.Ticks + shift) % Quarter; }
 
         // Kører i baggrunden. done får null, hvis der ikke er nogen billeder, der kan vises.
         public static void Make(string folder, int page, Size size, int top, int bottom, Control ui, Action<Image> done)
@@ -1880,7 +1886,7 @@ namespace EasyDesktop
         readonly Panel top, scroll;
         readonly FlowLayoutPanel tools;
         readonly Label clock, date, hint;
-        readonly Btn overBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn;
+        readonly Btn overBtn, nextBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn;
         readonly Timer timer = new Timer { Interval = 1000 }, checkTimer = new Timer { Interval = 5000 }, newsTimer = new Timer { Interval = 10 * 60 * 1000 };
         bool allowClose;
         Image picture;
@@ -1909,10 +1915,11 @@ namespace EasyDesktop
             helpBtn = new Btn("?", (s, e) => { using (var d = new HelpDialog()) d.ShowDialog(this); }).NoFocus();
             overBtn = new Btn(L.T("Start forfra"), (s, e) => StartOver()).NoFocus();
             offBtn = new Btn(L.T("Sluk"), (s, e) => TurnOff()).NoFocus();
+            nextBtn = new Btn(L.T("Næste billeder"), (s, e) => { Collage.Next(); Tick(); }).NoFocus();
             doneBtn = new Btn(L.T("Gem og lås"), (s, e) => { if (Store.Save(Items)) SetEditing(false); }).NoFocus();
             doneBtn.Main = true;
             top = new BackPanel { Dock = DockStyle.Top, Height = Ui.U(116) };
-            top.Controls.AddRange(new Control[] { clock, date, overBtn, offBtn, doneBtn, helpBtn });
+            top.Controls.AddRange(new Control[] { clock, date, overBtn, offBtn, doneBtn, helpBtn, nextBtn });
             top.Resize += (s, e) => PlaceButtons();
 
             sizeBtn = new Btn("", (s, e) => { Store.TileSize = (Store.TileSize + 1) % 3; ShowAll(); }).NoFocus();
@@ -1989,7 +1996,9 @@ namespace EasyDesktop
         void PlaceButtons()
         {
             int x = top.Width - Ui.U(24);
-            foreach (var b in board.Editing ? new[] { doneBtn, overBtn, helpBtn } : new[] { offBtn, overBtn })
+            string folder = Store.PictureFolder;
+            nextBtn.Visible = folder == Spotlight.Choice ? Spotlight.Now(0) != null : folder != "" && folder != noPictures && Directory.Exists(folder);
+            foreach (var b in board.Editing ? new[] { doneBtn, overBtn, helpBtn, nextBtn } : new[] { offBtn, overBtn, nextBtn })
             {
                 x -= b.Width;
                 b.Location = new Point(x, Ui.U(24));
@@ -2026,6 +2035,7 @@ namespace EasyDesktop
             doneBtn.Text = L.T("Gem og lås");
             overBtn.Text = L.T(board.Editing ? "Fortryd alt" : L.T("Start forfra"));
             picBtn.Text = L.T("Baggrund");
+            nextBtn.Text = L.T(Store.PictureFolder == Spotlight.Choice ? "Næste billede" : "Næste billeder");
             copyBtn.Text = L.T("Backup");
             ShowUpdate();
             closeBtn.Text = L.T("Luk programmet");
@@ -2123,6 +2133,7 @@ namespace EasyDesktop
                 });
             }
             board.ShowPlace(place);
+            PlaceButtons();
             if (UseFolder()) return;
             string file = place != null ? place.File : Store.PictureNow();
             string key = file == "" ? "" : file + "|" + File.GetLastWriteTimeUtc(file).Ticks;     // samme fil kan få nyt indhold
@@ -2152,6 +2163,7 @@ namespace EasyDesktop
                             Store.PictureFolder = m.SelectedPath;
                         }
                         UsePicture();
+                        ShowAll();
                         return;
                     }
                     if (d.Choice == "windows")
