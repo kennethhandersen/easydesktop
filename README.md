@@ -2,7 +2,7 @@
 
 *[Dansk](README.da.md)*
 
-A calm full-screen start page for Windows 11 with a few big shortcuts. Made for people who easily move or delete things by accident: every tile is locked in daily use, and nothing can be dragged away.
+A calm full-screen start page for Windows 11 with a few big shortcuts. You decide what is on the screen, and it stays that way: every tile is locked in daily use, so nothing is moved or deleted by accident.
 
 ![EasyDesktop in daily use](billeder/daily.png)
 

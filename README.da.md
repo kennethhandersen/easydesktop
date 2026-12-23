@@ -2,7 +2,7 @@
 
 *[English](README.md)*
 
-En rolig startside til Windows 11, der fylder hele skærmen og har få, store genveje. Lavet til dem, der let kommer til at flytte eller slette noget: til daglig er alle felter låst, og intet kan trækkes væk.
+En rolig startside til Windows 11, der fylder hele skærmen og har få, store genveje. Du bestemmer, hvad der er på skærmen, og sådan bliver det: til daglig er alle felter låst, så intet bliver flyttet eller slettet ved et uheld.
 
 ![EasyDesktop til daglig](billeder/daily.png)
 

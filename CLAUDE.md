@@ -1,6 +1,6 @@
 # EasyDesktop
 
-Fuldskærms-startside til Windows 11 med store genveje, til brugere, der let kommer til at flytte eller slette noget. Bygget efter samme mønster som club-launcher.
+Fuldskærms-startside til Windows 11 med store genveje, hvor intet kan flyttes eller slettes ved et uheld. Bygget efter samme mønster som club-launcher.
 
 ## Vigtigst
 
