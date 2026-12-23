@@ -24,6 +24,7 @@ Fuldskærms-startside til Windows 11 med store genveje, til brugere, der let kom
 
 - Hæv versionen ved hver ændring, tre steder: `Program.Version`, `AssemblyVersion` og `AssemblyFileVersion`. Rettelser: 1.5.0 → 1.5.1. Nyt: 1.5.x → 1.6.0.
 - Programmet finder nye versioner ved at læse `const string Version` i `EasyDesktop.cs` på `main`, så linjens form må ikke ændres.
+- `.github/workflows/byg.yml` bygger exe-filen og laver en release, når `Version` er ny. Ændres valgene til csc i `Byg.bat`, skal de også ændres der.
 - Commit-beskeden starter med versionen. Ret både `README.md` (engelsk) og `README.da.md`, når noget virker anderledes.
 
 ## Data på pc'en
