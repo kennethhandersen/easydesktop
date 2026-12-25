@@ -66,6 +66,20 @@ Nothing about you or your use is collected. The program goes online only for:
 
 As with any website, they can see your IP address. The web version fetches logos, headlines and the list of places through its own server.
 
+## Code signing policy
+
+The releases are not signed yet. The plan is free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Author, reviewer and approver: [kennethhandersen](https://github.com/kennethhandersen)
+- Releases are built from this repo by [GitHub Actions](https://github.com/kennethhandersen/easydesktop/actions), and each release is approved by hand before it is signed.
+- What the program sends and fetches is described under [Privacy](#privacy).
+
+## Uninstall
+
+1. In the editing view, set **Start with Windows** to **No** and choose **Close program**.
+2. Delete the program's folder and the shortcut on the desktop.
+3. To remove your shortcuts and settings too, delete `%AppData%\EasyDesktop`.
+
 ## Web version
 
 The folder `web` holds a version that runs in the browser. It suits PCs where Smart App Control stops unknown programs, and iPhone, iPad and Android. It reads the same backup files.
