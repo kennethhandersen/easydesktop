@@ -53,6 +53,7 @@ Knappen **?** i Tilpas viser hjælp og version.
 - **Steder fra hele verden:** Billederne fra Windows-spotlight med navnet på stedet. Et klik åbner en side, hvor man kan læse mere. De hentes fra Microsoft, skifter hvert kvarter og vises også uden net.
 - **Baggrund:** Er der flere billeder, begyndes der altid med det første efter filnavn. Med et billede bagved står felterne i bunden.
 - **Opdateringer:** Programmet ser efter en ny version her på GitHub kort efter start og hver sjette time. Er der en, bliver knappen til den fremhævet i Tilpas, så den daglige brug ikke forstyrres. Den hentes først, når man selv trykker på **Hent version** i Tilpas eller kører `Opdater.bat`. Genvejene bliver ikke rørt.
+- **Pinkode:** Vælg **Pinkode** i Tilpas og derefter **Gem og lås**. Så spørger Ctrl+Shift+T om koden. Er den glemt, så slet `pin.txt` i `%AppData%\EasyDesktop`, og start programmet igen. Den holder nysgerrige fingre ude, men er ikke rigtig sikkerhed.
 - **Backup:** Knappen i Tilpas gemmer det hele i én zip-fil, som også kan hentes på en anden pc. Den kan også gå tilbage til en tidligere udgave eller åbne mappen med filerne.
 - **Dine data** ligger i `%AppData%\EasyDesktop` og sendes ingen steder hen.
 

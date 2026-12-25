@@ -28,14 +28,14 @@ using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
 [assembly: AssemblyProduct("EasyDesktop")]
-[assembly: AssemblyVersion("1.11.0.0")]
-[assembly: AssemblyFileVersion("1.11.0.0")]
+[assembly: AssemblyVersion("1.12.0.0")]
+[assembly: AssemblyFileVersion("1.12.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.11.0";
+        public const string Version = "1.12.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -872,6 +872,30 @@ namespace EasyDesktop
         public static bool Dark, FullScreen;
         public static string PictureFolder = "";    // en mappe, der laves collager af
         public static string Lang = "";     // tom = samme sprog som Windows
+
+        // Pinkode til Tilpas: "salt:kontroltal", tom = ingen. Ligger i sin egen fil, så den ikke kommer med i en backup.
+        // Er koden glemt, slettes pin.txt. Den beskytter mod uheld og nysgerrighed, ikke mod en, der vil ind.
+        public static string Pin = "";
+        static readonly string PinFile = Path.Combine(Dir, "pin.txt");
+
+        static string PinSum(string code, byte[] salt)
+        {
+            using (var d = new System.Security.Cryptography.Rfc2898DeriveBytes(code, salt, 20000)) return Convert.ToBase64String(d.GetBytes(20));
+        }
+
+        public static void SetPin(string code)
+        {
+            var salt = new byte[16];
+            using (var r = System.Security.Cryptography.RandomNumberGenerator.Create()) r.GetBytes(salt);
+            Pin = Convert.ToBase64String(salt) + ":" + PinSum(code, salt);
+        }
+
+        public static bool IsPin(string code)
+        {
+            var p = Pin.Split(':');
+            try { return p.Length == 2 && PinSum(code, Convert.FromBase64String(p[0])) == p[1]; }
+            catch (FormatException) { return false; }
+        }
         public static bool IsNew { get { return !File.Exists(ListFile) && Copies().Length == 0; } }
 
         public static List<Shortcut> Load()
@@ -892,6 +916,7 @@ namespace EasyDesktop
             }
             catch { }
             L.Use(Lang);
+            try { Pin = File.Exists(PinFile) ? File.ReadAllText(PinFile).Trim() : ""; } catch { }
 
             // Mangler filen, eller er den ødelagt, bruges den nyeste kopi, der er hel
             var list = Read(ListFile);
@@ -968,6 +993,7 @@ namespace EasyDesktop
                 File.Move(temp, ListFile);
                 File.WriteAllText(SettingsFile, "stoerrelse=" + TileSize + "\r\nmoerk=" + (Dark ? "1" : "0") +
                     "\r\nfuldskaerm=" + (FullScreen ? "1" : "0") + "\r\nsprog=" + Lang + "\r\nmappe=" + PictureFolder + "\r\n", new UTF8Encoding(false));
+                if (Pin != "") File.WriteAllText(PinFile, Pin); else File.Delete(PinFile);
                 return true;
             }
             catch (Exception ex)
@@ -2008,7 +2034,7 @@ namespace EasyDesktop
         readonly FlowLayoutPanel tools;
         readonly Label clock, date, hint;
         bool updateReady;       // Windows har en opdatering klar
-        readonly Btn overBtn, nextBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn;
+        readonly Btn overBtn, nextBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn;
         readonly Timer timer = new Timer { Interval = 1000 }, checkTimer = new Timer { Interval = 5000 }, newsTimer = new Timer { Interval = 10 * 60 * 1000 };
         bool allowClose;
         Image picture;
@@ -2049,12 +2075,13 @@ namespace EasyDesktop
             fullBtn = new Btn("", (s, e) => { Store.FullScreen = !Store.FullScreen; ShowAll(); }).NoFocus();
             autoBtn = new Btn("", (s, e) => ToggleAuto()).NoFocus();
             picBtn = new Btn(L.T("Baggrund"), (s, e) => PickPicture()).NoFocus();
+            pinBtn = new Btn("", (s, e) => PickPin()).NoFocus();
             copyBtn = new Btn(L.T("Backup"), (s, e) => Backup()).NoFocus();
             updateBtn = new Btn(L.T("Hent ny version"), (s, e) => RunUpdate()).NoFocus();
             closeBtn = new Btn(L.T("Luk programmet"), (s, e) => Quit()).NoFocus();
             langBtn = new Btn("", (s, e) => PickLanguage()).NoFocus();
             tools = new BackFlow { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Ui.U(24), Ui.U(4), Ui.U(16), 0), Visible = false };
-            tools.Controls.AddRange(new Control[] { sizeBtn, lookBtn, picBtn, langBtn, fullBtn, autoBtn, copyBtn, updateBtn, closeBtn });
+            tools.Controls.AddRange(new Control[] { sizeBtn, lookBtn, picBtn, langBtn, fullBtn, autoBtn, pinBtn, copyBtn, updateBtn, closeBtn });
             tools.Controls.Add(hint = new Label
             {
                 BackColor = Color.Transparent, AutoSize = true, Font = new Font("Segoe UI", 11f), Margin = new Padding(Ui.U(6), Ui.U(12), 0, 0),
@@ -2089,10 +2116,28 @@ namespace EasyDesktop
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
         {
-            if (keys == (Keys.Control | Keys.Shift | Keys.T)) { if (!board.Editing) SetEditing(true); return true; }
+            if (keys == (Keys.Control | Keys.Shift | Keys.T)) { if (!board.Editing && PinOk()) SetEditing(true); return true; }
             if (keys == (Keys.Control | Keys.Shift | Keys.Q)) { Quit(); return true; }
             if (keys == Keys.Escape && board.CloseGroup()) return true;
             return base.ProcessCmdKey(ref msg, keys);
+        }
+
+        bool PinOk()
+        {
+            if (Store.Pin == "") return true;
+            using (var d = new PinDialog(false)) return d.ShowDialog(this) == DialogResult.OK;
+        }
+
+        // Gemmes som alt andet i Tilpas først ved "Gem og lås"
+        void PickPin()
+        {
+            string what = "ny";
+            if (Store.Pin != "")
+                using (var d = new ChoiceDialog(L.T("Pinkode"), L.T("Hvad vil du?"), new[] { L.T("Skift pinkoden"), L.T("Fjern pinkoden"), L.T("Fortryd") }, new[] { "ny", "fjern", "" }))
+                    what = d.ShowDialog(this) == DialogResult.OK ? d.Choice : "";
+            if (what == "fjern") Store.Pin = "";
+            if (what == "ny") using (var d = new PinDialog(true)) if (d.ShowDialog(this) == DialogResult.OK) Store.SetPin(d.Code);
+            ShowAll();
         }
 
         void Quit() { allowClose = true; Close(); }
@@ -2175,6 +2220,8 @@ namespace EasyDesktop
             lookBtn.Text = L.T(Store.Dark ? "Udseende: Mørkt" : "Udseende: Lyst");
             fullBtn.Text = L.T(Store.FullScreen ? "Fuld skærm: Ja" : "Fuld skærm: Nej");
             autoBtn.Text = L.T(Store.AutoStart ? "Start med Windows: Ja" : "Start med Windows: Nej");
+
+            pinBtn.Text = L.T(Store.Pin != "" ? "Pinkode: Ja" : "Pinkode: Nej");
 
             var border = Store.FullScreen ? FormBorderStyle.None : FormBorderStyle.Sizable;
             if (FormBorderStyle != border)
@@ -2578,6 +2625,45 @@ namespace EasyDesktop
             Controls.Add(c);
             AcceptButton = o;
             CancelButton = c;
+        }
+    }
+
+    // Pinkoden til Tilpas: vælg en ny (skrives to gange), eller skriv den for at komme ind
+    class PinDialog : Dialog
+    {
+        readonly TextBox first, second;
+        readonly Label message;
+        public string Code { get { return first.Text; } }
+
+        public PinDialog(bool create) : base(L.T("Pinkode"), 380, create ? 280 : 190)
+        {
+            Txt(L.T(create ? "Vælg en pinkode på 4-8 tal" : "Skriv pinkoden til Tilpas"), 14);
+            first = Digits(44);
+            if (create) { Txt(L.T("Skriv den igen"), 104); second = Digits(134); }
+            message = Txt("", create ? 184 : 94);
+            Buttons("OK", (s, e) => Check());
+        }
+
+        TextBox Digits(int y)
+        {
+            var t = Box("", y);
+            t.UseSystemPasswordChar = true;
+            t.MaxLength = 8;
+            t.Font = new Font("Segoe UI", 16f);
+            t.KeyPress += (s, e) => { if (!char.IsControl(e.KeyChar) && (e.KeyChar < '0' || e.KeyChar > '9')) e.Handled = true; };
+            return t;
+        }
+
+        void Check()
+        {
+            string wrong = second == null ? (Store.IsPin(first.Text) ? null : "Pinkoden er forkert")
+                : !Regex.IsMatch(first.Text, "^[0-9]{4,8}$") ? "Den skal være på 4-8 tal"
+                : first.Text != second.Text ? "De to er ikke ens" : null;
+            if (wrong == null) { DialogResult = DialogResult.OK; return; }
+            message.Text = L.T(wrong);
+            first.Text = "";
+            if (second != null) second.Text = "";
+            first.Focus();
         }
     }
 
