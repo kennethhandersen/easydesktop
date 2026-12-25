@@ -1,9 +1,9 @@
-﻿// EasyDesktop - store, tydelige genveje til Windows.
-// Byg den ved at dobbeltklikke på "Byg.bat".
+﻿// EasyDesktop - big, clear shortcuts for Windows.
+// Build it by double-clicking "Build.bat".
 //
-// Felterne er låst til daglig, så de ikke kan flyttes eller slettes ved et uheld.
-//   Ctrl+Shift+T  åbner Tilpas
-//   Ctrl+Shift+Q  lukker programmet
+// The tiles are locked in daily use, so they cannot be moved or deleted by accident.
+//   Ctrl+Shift+T  opens the editing view
+//   Ctrl+Shift+Q  closes the program
 
 using System;
 using System.Collections.Generic;
@@ -28,14 +28,14 @@ using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
 [assembly: AssemblyProduct("EasyDesktop")]
-[assembly: AssemblyVersion("1.12.1.0")]
-[assembly: AssemblyFileVersion("1.12.1.0")]
+[assembly: AssemblyVersion("1.13.0.0")]
+[assembly: AssemblyFileVersion("1.13.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.12.1";
+        public const string Version = "1.13.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -56,7 +56,7 @@ namespace EasyDesktop
             }
         }
 
-        // Er programmet allerede åbent, hentes vinduet bare frem
+        // If the program is already open, just bring its window forward
         static void ShowRunning()
         {
             try
@@ -73,20 +73,20 @@ namespace EasyDesktop
         }
     }
 
-    // Sprog. Teksterne i koden er på dansk og er samtidig nøglen til oversættelserne, som ligger
-    // i mappen "sprog", én fil pr. sprog (en.txt, de.txt ...). Mangler en tekst, vises den på dansk.
+    // Languages. The texts in the code are in English and are also the keys to the translations, which are
+    // in the folder "languages", one file per language (da.txt, de.txt ...). A missing text is shown in English.
     static class L
     {
         static Dictionary<string, string> texts = new Dictionary<string, string>();
-        public static string Code = "da";
-        public static CultureInfo Culture = CultureInfo.GetCultureInfo("da-DK");
+        public static string Code = "en";
+        public static CultureInfo Culture = CultureInfo.GetCultureInfo("en-US");
         public static string Name { get { return NameOf(Code); } }
 
-        static string FileOf(string code) { return Path.Combine(Application.StartupPath, "sprog", code + ".txt"); }
+        static string FileOf(string code) { return Path.Combine(Application.StartupPath, "languages", code + ".txt"); }
 
         public static string[] Available()
         {
-            var codes = new List<string> { "da" };
+            var codes = new List<string> { "en" };
             try { codes.AddRange(Directory.GetFiles(Path.GetDirectoryName(FileOf("x")), "*.txt").Select(Path.GetFileNameWithoutExtension).OrderBy(c => c)); }
             catch { }
             return codes.Distinct().ToArray();
@@ -95,7 +95,7 @@ namespace EasyDesktop
         public static string NameOf(string code)
         {
             string name;
-            return code == "da" ? "Dansk" : Read(code).TryGetValue("Dansk", out name) ? name : code;
+            return code == "en" ? "English" : Read(code).TryGetValue("English", out name) ? name : code;
         }
 
         static Dictionary<string, string> Read(string code)
@@ -113,55 +113,55 @@ namespace EasyDesktop
             return d;
         }
 
-        // Tom kode = Windows' sprog, hvis det findes, ellers engelsk
+        // Empty code = the language of Windows if we have it, otherwise English
         public static void Use(string code)
         {
             var have = Available();
             if (!have.Contains(code)) code = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-            if (!have.Contains(code)) code = have.Contains("en") ? "en" : "da";
+            if (!have.Contains(code)) code = "en";
             Code = code;
-            texts = code == "da" ? new Dictionary<string, string>() : Read(code);
+            texts = code == "en" ? new Dictionary<string, string>() : Read(code);
             try { Culture = CultureInfo.CreateSpecificCulture(code); } catch { }
         }
 
-        public static string T(string danish)
+        public static string T(string text)
         {
             string t;
-            return texts.TryGetValue(danish, out t) ? t : danish;
+            return texts.TryGetValue(text, out t) ? t : text;
         }
 
-        public static string T(string danish, params object[] values)
+        public static string T(string text, params object[] values)
         {
-            try { return string.Format(T(danish), values); }
-            catch (FormatException) { return string.Format(danish, values); }
+            try { return string.Format(T(text), values); }
+            catch (FormatException) { return string.Format(text, values); }
         }
     }
 
     // =====================================================================
-    //  Genveje og indstillinger - gemmes i %AppData%\EasyDesktop
+    //  Shortcuts and settings - stored in %AppData%\EasyDesktop
     // =====================================================================
     class Shortcut
     {
-        public string Kind;     // web, app, fil, mappe, mail (Outlook), gruppe eller nyheder (RSS)
+        public string Kind;     // web, app, fil (file), mappe (folder), mail (Outlook), gruppe (group) or nyheder (news, RSS)
         public string Name;
         public string Target;
         public Image Icon;
-        public string NewIcon;  // ikon valgt i Tilpas, men ikke gemt endnu; "" = tilbage til det almindelige
+        public string NewIcon;  // icon chosen in the editing view but not saved yet; "" = back to the default
         public DateTime Opened;
-        public readonly List<Shortcut> Children = new List<Shortcut>();     // kun i en gruppe
+        public readonly List<Shortcut> Children = new List<Shortcut>();     // only in a group
         public const int MaxChildren = 16;    // 4 x 4
         public bool IsGroup { get { return Kind == "gruppe"; } }
         public bool IsNews { get { return Kind == "nyheder"; } }
-        public List<Shortcut> News = new List<Shortcut>();     // de nyeste overskrifter; gemmes ikke
+        public List<Shortcut> News = new List<Shortcut>();     // the newest headlines; not saved
         public bool NewsFailed;
 
-        // Alle genveje, også dem der ligger i grupper
+        // All shortcuts, including those inside groups
         public static IEnumerable<Shortcut> Flat(IEnumerable<Shortcut> list)
         {
             return list.SelectMany(s => s.IsGroup ? s.Children.AsEnumerable() : new[] { s });
         }
 
-        public IntPtr Window;   // hjemmesidens vindue, når den er åben
+        public IntPtr Window;   // the website's window while it is open
 
         public Shortcut(string kind, string name, string target) { Kind = kind; Name = name; Target = target; }
 
@@ -175,7 +175,7 @@ namespace EasyDesktop
                 Process.Start("explorer.exe", "\"" + ShellPath + "\"");
             else
             {
-                if (!File.Exists(Target) && !Directory.Exists(Target)) throw new FileNotFoundException(L.T("Den findes ikke længere."));
+                if (!File.Exists(Target) && !Directory.Exists(Target)) throw new FileNotFoundException(L.T("It no longer exists."));
                 var i = new ProcessStartInfo(Target) { UseShellExecute = true };
                 if (File.Exists(Target)) i.WorkingDirectory = Path.GetDirectoryName(Target);
                 Process.Start(i);
@@ -183,8 +183,8 @@ namespace EasyDesktop
         }
     }
 
-    // Hjemmesider åbnes i deres eget vindue uden faner, adresselinje og favoritlinje,
-    // så der ikke er noget at komme til at flytte eller slette. Login er det samme som i browseren.
+    // Websites open in their own window without tabs, address bar or bookmarks bar,
+    // so there is nothing to move or delete by accident. Logins are the same as in the browser.
     static class Browser
     {
         delegate bool EnumProc(IntPtr h, IntPtr l);
@@ -200,7 +200,7 @@ namespace EasyDesktop
 
         static readonly List<IntPtr> opened = new List<IntPtr>();
 
-        // Chrome, hvis det er standardbrowseren; ellers Edge, som altid er på Windows 11
+        // Chrome if it is the default browser; otherwise Edge, which is always on Windows 11
         public static string Exe()
         {
             string id = "";
@@ -245,7 +245,7 @@ namespace EasyDesktop
 
         public static void Open(Shortcut s)
         {
-            // Er siden allerede åben, hentes den frem i stedet for at åbne endnu en
+            // If the site is already open, bring it forward instead of opening another one
             if (s.Window != IntPtr.Zero && IsOpen(s.Window))
             {
                 if (IsIconic(s.Window)) ShowWindow(s.Window, 9);
@@ -260,7 +260,7 @@ namespace EasyDesktop
             var before = Windows(name);
             Process.Start(new ProcessStartInfo(exe, "--start-maximized --app=\"" + new Uri(s.Target).AbsoluteUri + "\"") { UseShellExecute = false });
 
-            // Find det nye vindue, og lad det fylde skærmen
+            // Find the new window and let it fill the screen
             int tries = 0;
             var wait = new Timer { Interval = 250 };
             wait.Tick += (o, e) =>
@@ -279,7 +279,7 @@ namespace EasyDesktop
 
         public static bool AnyOpen { get { return opened.Any(IsOpen); } }
 
-        // Luk kun de vinduer, som EasyDesktop selv har åbnet
+        // Close only the windows that EasyDesktop opened itself
         public static void CloseAll()
         {
             foreach (var h in opened) if (IsOpen(h)) PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero);
@@ -287,7 +287,7 @@ namespace EasyDesktop
         }
     }
 
-    // Det Outlook, der er på computeren: den klassiske udgave eller den nye fra Windows 11
+    // The Outlook on this computer: the classic one or the new one from Windows 11
     static class Outlook
     {
         const string NewId = "Microsoft.OutlookForWindows_8wekyb3d8bbwe";
@@ -313,7 +313,7 @@ namespace EasyDesktop
             get { return Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", NewId)); }
         }
 
-        // Er begge installeret, bruges den, der er standard til mail; ellers den klassiske
+        // If both are installed, use the default mail program; otherwise the classic one
         public static string Find()
         {
             string classic = Classic();
@@ -339,14 +339,14 @@ namespace EasyDesktop
         public static void Open()
         {
             string path = Find();
-            if (path == null) throw new FileNotFoundException(L.T("Outlook er ikke installeret."));
+            if (path == null) throw new FileNotFoundException(L.T("Outlook is not installed."));
             if (path == NewPath) Process.Start("explorer.exe", "\"" + path + "\"");
-            else Process.Start(new ProcessStartInfo(path, "/recycle") { UseShellExecute = true });    // brug det vindue, der er åbent
+            else Process.Start(new ProcessStartInfo(path, "/recycle") { UseShellExecute = true });    // use the window that is already open
         }
     }
 
-    // Egne ikoner: en fil med feltets navn, fx internet.png eller mail.png.
-    // De ligger i %AppData%\EasyDesktop\Ikoner eller i mappen "ikoner" ved siden af programmet.
+    // Own icons: a file with the name of the tile, e.g. internet.png or mail.png.
+    // They are in %AppData%\EasyDesktop\Ikoner or in the folder "icons" next to the program.
     static class OwnIcon
     {
         static readonly string Dir = Path.Combine(Store.Dir, "Ikoner");
@@ -360,7 +360,7 @@ namespace EasyDesktop
         public static string Find(string name)
         {
             if (name.Trim() == "") return null;
-            foreach (var dir in new[] { Dir, Path.Combine(Application.StartupPath, "ikoner") })
+            foreach (var dir in new[] { Dir, Path.Combine(Application.StartupPath, "icons"), Path.Combine(Application.StartupPath, "ikoner") })
                 foreach (var ext in new[] { ".png", ".ico", ".jpg" })
                 {
                     string f = Path.Combine(dir, FileName(name) + ext);
@@ -371,7 +371,7 @@ namespace EasyDesktop
 
         public static Image Load(string file) { return SiteIcon.Decode(File.ReadAllBytes(file)); }
 
-        // Kaldes ved "Gem og lås"
+        // Called by "Save and lock"
         public static void Commit(Shortcut s)
         {
             if (s.NewIcon == null) return;
@@ -387,7 +387,7 @@ namespace EasyDesktop
         }
     }
 
-    // Hjemmesidens eget logo. Hentes én gang fra siden selv og gemmes på computeren.
+    // The website's own logo. Fetched once from the site itself and stored on the computer.
     static class SiteIcon
     {
         internal class Client : WebClient
@@ -413,7 +413,7 @@ namespace EasyDesktop
             }
         }
 
-        const int Smallest = 48;    // mindre logoer bliver for grimme, når de gøres store
+        const int Smallest = 48;    // smaller logos look too rough when enlarged
         static readonly HashSet<string> tried = new HashSet<string>();
 
         static string CacheFile(string url)
@@ -432,7 +432,7 @@ namespace EasyDesktop
             catch { return null; }
         }
 
-        // Kører i baggrunden; done kaldes kun, når der er kommet et logo
+        // Runs in the background; done is called only when a logo has been found
         public static void Fetch(string url, Action done)
         {
             string file;
@@ -503,7 +503,7 @@ namespace EasyDesktop
         }
     }
 
-    // Nyheder hentes som RSS eller Atom direkte fra den side, man har valgt
+    // News is fetched as RSS or Atom directly from the chosen site
     static class Feed
     {
         public static void Fetch(Shortcut s, Control ui, Action done)
@@ -522,9 +522,9 @@ namespace EasyDesktop
                 {
                     ui.BeginInvoke((MethodInvoker)delegate
                     {
-                        if (s.Target != url) return;        // adressen er rettet imens
+                        if (s.Target != url) return;        // the address was changed in the meantime
                         s.NewsFailed = news == null || news.Count == 0;
-                        if (!s.NewsFailed) s.News = news;   // ellers beholdes de gamle overskrifter
+                        if (!s.NewsFailed) s.News = news;   // otherwise the old headlines are kept
                         done();
                     });
                 }
@@ -554,11 +554,11 @@ namespace EasyDesktop
                 if (date == null || !DateTimeOffset.TryParse(date.InnerText.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out at)) at = DateTimeOffset.MinValue;
                 list.Add(new KeyValuePair<DateTime, Shortcut>(at.UtcDateTime, new Shortcut("web", text, u.AbsoluteUri)));
             }
-            // Ikke alle sider sender de nyeste først
+            // Not every site sends the newest first
             return list.OrderByDescending(n => n.Key).Select(n => n.Value).Take(10).ToList();
         }
 
-        // Forslag på brugerens sprog: navn, adresse
+        // Suggestions in the user's language: name, address
         public static string[][] Suggestions()
         {
             if (L.Code == "da") return new[]
@@ -576,22 +576,22 @@ namespace EasyDesktop
         }
     }
 
-    // Laver en collage af 10 billeder ad gangen fra en mappe (og dens undermapper)
+    // Makes a collage of 10 pictures at a time from a folder (and its subfolders)
     static class Collage
     {
         const int PerPage = 10;
         static readonly string[] Types = { ".jpg", ".jpeg", ".png", ".bmp", ".heic" };
 
         const long Quarter = 15 * TimeSpan.TicksPerMinute;
-        static long shift;      // rykkes, når der trykkes på Næste billeder
+        static long shift;      // moved when Next pictures is pressed
 
-        // En ny side hvert kvarter
+        // A new page every 15 minutes
         public static int Page { get { return (int)((DateTime.UtcNow.Ticks + shift) / Quarter); } }
 
-        // Gå til næste side nu. Den bliver stående et helt kvarter.
+        // Go to the next page now. It stays for a full 15 minutes.
         public static void Next() { shift += Quarter - (DateTime.UtcNow.Ticks + shift) % Quarter; }
 
-        // Kører i baggrunden. done får null, hvis der ikke er nogen billeder, der kan vises.
+        // Runs in the background. done gets null if there are no pictures that can be shown.
         public static void Make(string folder, int page, Size size, int top, int bottom, Control ui, Action<Image> done)
         {
             var t = new Thread(() =>
@@ -602,7 +602,7 @@ namespace EasyDesktop
                 catch (InvalidOperationException) { }
             });
             t.IsBackground = true;
-            t.SetApartmentState(ApartmentState.STA);    // Windows' miniaturer kræver det
+            t.SetApartmentState(ApartmentState.STA);    // required by the Windows thumbnails
             t.Start();
         }
 
@@ -613,10 +613,10 @@ namespace EasyDesktop
                 files.AddRange(Directory.GetFiles(dir).Where(f => Types.Contains(Path.GetExtension(f).ToLowerInvariant())));
                 if (depth < 6) foreach (var d in Directory.GetDirectories(dir)) if (files.Count < 20000) Find(d, files, depth + 1);
             }
-            catch { }     // en mappe, der ikke må læses, springes over
+            catch { }     // a folder that may not be read is skipped
         }
 
-        // Blander billederne, men ens hver gang, så alle kommer med, før de første kommer igen
+        // Shuffles the pictures, but the same way each time, so all are shown before the first ones return
         static uint Mix(string name)
         {
             uint h = 2166136261;
@@ -635,7 +635,7 @@ namespace EasyDesktop
             try
             {
                 int want = Math.Min(PerPage, files.Count), start = (int)((long)page * PerPage % files.Count);
-                // Er der et billede, der ikke kan læses, tages det næste i stedet
+                // If a picture cannot be read, the next one is used instead
                 for (int i = 0; i < Math.Min(files.Count, 40) && pics.Count < want; i++)
                 {
                     var img = Load(files[(start + i) % files.Count], size.Width / 3);
@@ -683,7 +683,7 @@ namespace EasyDesktop
                         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                         g.DrawImage(img, 0, 0, bmp.Width, bmp.Height);
                     }
-                    // Telefoner gemmer ofte billedet liggende sammen med en besked om, hvordan det skal vendes
+                    // Phones often store the picture sideways together with a note about how to turn it
                     if (img.PropertyIdList.Contains(0x112))
                         switch (img.GetPropertyItem(0x112).Value[0])
                         {
@@ -704,17 +704,17 @@ namespace EasyDesktop
             return b;
         }
 
-        // Et stærkt sløret og mørkt udsnit bag billederne
+        // A strongly blurred and dark part behind the pictures
         static void Blur(Graphics g, Image img, Size size)
         {
-            // Gøres større i flere trin, så overgangene bliver bløde
+            // Enlarged in several steps, so the transitions are soft
             var now = Resize(img, 12, 7);
             foreach (int w in new[] { 24, 48, 96, 192, 384 }) { var next = Resize(now, w, w * 9 / 16); now.Dispose(); now = next; }
             using (now) g.DrawImage(now, -size.Width / 8, -size.Height / 8, size.Width * 5 / 4, size.Height * 5 / 4);
             using (var b = new SolidBrush(Color.FromArgb(130, 0, 0, 0))) g.FillRectangle(b, 0, 0, size.Width, size.Height);
         }
 
-        // Fylder feltet ud. På høje billeder beholdes mest af toppen, for der er ansigterne som regel.
+        // Fills the cell. For tall pictures most of the top is kept, since that is usually where the faces are.
         static void Put(Graphics g, Image img, RectangleF r)
         {
             float k = Math.Max(r.Width / img.Width, r.Height / img.Height), w = img.Width * k, h = img.Height * k;
@@ -728,8 +728,8 @@ namespace EasyDesktop
         }
     }
 
-    // Steder fra hele verden: de samme billeder som Windows-spotlight, med navn og et link til at læse mere.
-    // Hentes fra Microsoft, fire ad gangen, og gemmes, så de også kan vises uden net.
+    // Places around the world: the same pictures as Windows spotlight, with a name and a link to read more.
+    // Fetched from Microsoft, four at a time, and stored so they can also be shown offline.
     static class Spotlight
     {
         public const string Choice = "spotlight:";
@@ -758,7 +758,7 @@ namespace EasyDesktop
             return all.Count == 0 ? null : all[page % all.Count];
         }
 
-        // Henter nye billeder hver sjette time. done kaldes kun, når der er prøvet, og fortæller, om det gik godt.
+        // Fetches new pictures every six hours. done is called only after an attempt and tells whether it went well.
         public static void Refresh(Control ui, Action<bool> done)
         {
             bool have = Load().Count > 0;
@@ -788,13 +788,13 @@ namespace EasyDesktop
             foreach (var item in (System.Collections.IEnumerable)Get(json.DeserializeObject(text), "batchrsp", "items"))
                 try
                 {
-                    // Hvert billede er selv en JSON-tekst inde i svaret
+                    // Each picture is itself a JSON text inside the answer
                     var ad = Get(json.DeserializeObject((string)Get(item, "item")), "ad");
                     var image = new Uri((string)Get(ad, "landscapeImage", "asset"));
                     var link = new Uri(((string)Get(ad, "ctaUri")).Replace("microsoft-edge:", ""));
                     if (image.Scheme != Uri.UriSchemeHttps || link.Scheme != Uri.UriSchemeHttps) continue;
 
-                    // Navnet på brugerens sprog står i linkets søgeord; ellers bruges den engelske tekst
+                    // The name in the user's language is in the link's search words; otherwise the English text is used
                     var q = Regex.Match(link.Query, "[?&]q=([^&]+)");
                     string title = q.Success ? Uri.UnescapeDataString(q.Groups[1].Value.Replace('+', ' ')) : Line((string)Get(ad, "iconHoverText"));
                     string name = Regex.Replace(Path.GetFileName(image.AbsolutePath), "[^A-Za-z0-9._-]", "_"), file = Path.Combine(Dir, name);
@@ -802,7 +802,7 @@ namespace EasyDesktop
                     {
                         byte[] data;
                         using (var c = new SiteIcon.Client()) data = c.DownloadData(image);
-                        using (Image.FromStream(new MemoryStream(data))) { }      // fejler, hvis det ikke er et billede
+                        using (Image.FromStream(new MemoryStream(data))) { }      // fails if it is not a picture
                         System.IO.File.WriteAllBytes(file, data);
                     }
                     fresh.Add(new Place { File = file, Title = Clean(title), Credit = Clean((string)Get(ad, "copyright")), Link = link.AbsoluteUri });
@@ -826,14 +826,14 @@ namespace EasyDesktop
         static string Clean(string s) { return Regex.Replace(s ?? "", "\\s+", " ").Trim(); }
     }
 
-    // Ser efter en ny version i repoet. Versionen læses direkte i kildefilen på main,
-    // så den altid passer til det, Opdater.bat henter. Uden net, eller hvis repoet er privat, sker der intet.
+    // Looks for a new version in the repo. The version is read directly from the source file on main,
+    // so it always matches what Update.bat downloads. Offline, nothing happens.
     static class Updates
     {
         const string Source = "https://raw.githubusercontent.com/kennethhandersen/easydesktop/main/EasyDesktop.cs";
         static Version latest;
 
-        // Den nye version, eller null hvis der ikke er en
+        // The new version, or null if there is none
         public static string Newer { get { return latest != null && latest > new Version(Program.Version) ? latest.ToString() : null; } }
         public static bool Checked { get { return latest != null; } }
 
@@ -868,13 +868,13 @@ namespace EasyDesktop
         const string First = "# EasyDesktop", Last = "# slut";
         const int MaxCopies = 30;
 
-        public static int TileSize;         // 0 lille, 1 mellem, 2 stor
+        public static int TileSize;         // 0 small, 1 medium, 2 large
         public static bool Dark, FullScreen;
-        public static string PictureFolder = "";    // en mappe, der laves collager af
-        public static string Lang = "";     // tom = samme sprog som Windows
+        public static string PictureFolder = "";    // a folder to make collages from
+        public static string Lang = "";     // empty = same language as Windows
 
-        // Pinkode til Tilpas og til at lukke programmet: "salt:kontroltal", tom = ingen. Ligger i sin egen fil, så den ikke kommer med i en backup.
-        // Er koden glemt, slettes pin.txt. Den beskytter mod uheld og nysgerrighed, ikke mod en, der vil ind.
+        // PIN for the editing view and for closing the program: "salt:checksum", empty = none. Kept in its own file, so it is not part of a backup.
+        // If the PIN is forgotten, delete pin.txt. It protects against accidents and curiosity, not against someone determined to get in.
         public static string Pin = "";
         static readonly string PinFile = Path.Combine(Dir, "pin.txt");
 
@@ -910,7 +910,7 @@ namespace EasyDesktop
                         if (line.StartsWith("stoerrelse=") && int.TryParse(line.Substring(11), out n)) TileSize = Math.Max(0, Math.Min(2, n));
                         if (line.StartsWith("moerk=")) Dark = line.Substring(6) == "1";
                         if (line.StartsWith("fuldskaerm=")) FullScreen = line.Substring(11) == "1";
-                        if (line.StartsWith("mappe=")) PictureFolder = line.Substring(6).Trim().Replace("windows:", Spotlight.Choice);     // "windows:" er fra 1.8
+                        if (line.StartsWith("mappe=")) PictureFolder = line.Substring(6).Trim().Replace("windows:", Spotlight.Choice);     // "windows:" is from 1.8
                         if (line.StartsWith("sprog=")) Lang = line.Substring(6).Trim();
                     }
             }
@@ -918,7 +918,7 @@ namespace EasyDesktop
             L.Use(Lang);
             try { Pin = File.Exists(PinFile) ? File.ReadAllText(PinFile).Trim() : ""; } catch { }
 
-            // Mangler filen, eller er den ødelagt, bruges den nyeste kopi, der er hel
+            // If the file is missing or damaged, the newest intact copy is used
             var list = Read(ListFile);
             if (list != null) return list;
             foreach (var copy in Copies())
@@ -930,19 +930,19 @@ namespace EasyDesktop
             {
                 new Shortcut("web", L.T("Internet"), L.Code == "da" ? "https://www.google.dk" : "https://www.google.com"),
                 Outlook.Default(),
-                new Shortcut("mappe", L.T("Billeder"), "shell:My Pictures"),
-                new Shortcut("mappe", L.T("Dokumenter"), "shell:Personal")
+                new Shortcut("mappe", L.T("Pictures"), "shell:My Pictures"),
+                new Shortcut("mappe", L.T("Documents"), "shell:Personal")
             };
         }
 
-        // Giver null, hvis filen ikke er hel: første og sidste linje skal være der
+        // Returns null if the file is not intact: the first and last line must be there
         public static List<Shortcut> Read(string file)
         {
             try
             {
                 var lines = File.ReadAllLines(file, Encoding.UTF8);
                 if (lines.Length < 2 || lines[0] != First || lines[lines.Length - 1] != Last) return null;
-                // En linje med et fjerde felt hører til i gruppen lige ovenover
+                // A line with a fourth field belongs to the group just above it
                 var list = new List<Shortcut>();
                 foreach (var line in lines)
                 {
@@ -957,7 +957,7 @@ namespace EasyDesktop
             catch { return null; }
         }
 
-        // Nyeste først
+        // Newest first
         public static string[] Copies()
         {
             try { return Directory.GetFiles(CopyDir, "genveje *.txt").OrderByDescending(f => f, StringComparer.Ordinal).ToArray(); }
@@ -978,7 +978,7 @@ namespace EasyDesktop
                 }
                 lines.Add(Last);
 
-                // Kopien først, og kun når noget er ændret. De ældste ryddes væk.
+                // The copy first, and only when something has changed. The oldest ones are cleaned up.
                 var old = Copies();
                 if (old.Length == 0 || !File.ReadAllLines(old[0], Encoding.UTF8).SequenceEqual(lines))
                 {
@@ -987,7 +987,7 @@ namespace EasyDesktop
                     foreach (var f in Copies().Skip(MaxCopies)) File.Delete(f);
                 }
 
-                string temp = ListFile + ".ny";
+                string temp = ListFile + ".new";
                 File.WriteAllLines(temp, lines.ToArray(), new UTF8Encoding(false));
                 if (File.Exists(ListFile)) File.Delete(ListFile);
                 File.Move(temp, ListFile);
@@ -998,14 +998,14 @@ namespace EasyDesktop
             }
             catch (Exception ex)
             {
-                MessageBox.Show(L.T("Ændringen kunne ikke gemmes.\n\n") + ex.Message, "EasyDesktop");
+                MessageBox.Show(L.T("The change could not be saved.\n\n") + ex.Message, "EasyDesktop");
                 return false;
             }
         }
 
-        // Egne billeder først, ellers background.png/jpg ved siden af programmet
+        // Own pictures first, otherwise background.png/jpg next to the program
         static readonly string PictureDir = Path.Combine(Dir, "Baggrunde");
-        static readonly string OldPicture = Path.Combine(Dir, "baggrund.img");      // fra version 1.0
+        static readonly string OldPicture = Path.Combine(Dir, "baggrund.img");      // from version 1.0
 
         static string[] PictureFiles()
         {
@@ -1022,7 +1022,7 @@ namespace EasyDesktop
                 .Where(File.Exists).Take(1).ToArray();
         }
 
-        // Der begyndes altid med det første billede (efter filnavn). Er der flere, skiftes der, hver gang klokken er hel.
+        // Always begins with the first picture (by file name). With several, it changes on the hour.
         static DateTime pictureStart = DateTime.UtcNow;
         public static int PictureStep { get { return Math.Max(0, (int)(DateTime.UtcNow.Ticks / TimeSpan.TicksPerHour - pictureStart.Ticks / TimeSpan.TicksPerHour)); } }
         public static void RestartPictures() { pictureStart = DateTime.UtcNow; }
@@ -1036,21 +1036,21 @@ namespace EasyDesktop
 
         public static Image LoadPicture(string file)
         {
-            // Indlæs via hukommelse, så filen ikke bliver låst
+            // Load through memory, so the file is not locked
             try { return file == "" ? null : Image.FromStream(new MemoryStream(File.ReadAllBytes(file))); }
             catch { return null; }
         }
 
-        // Kopierer billederne, så de bliver, selv om originalerne flyttes
+        // Copies the pictures, so they stay even if the originals are moved
         public static void SetPictures(string[] files)
         {
             files = files.OrderBy(f => Path.GetFileName(f), StringComparer.CurrentCultureIgnoreCase).ToArray();
-            string temp = PictureDir + ".ny";
+            string temp = PictureDir + ".new";
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
             Directory.CreateDirectory(temp);
             for (int i = 0; i < files.Length; i++)
             {
-                using (Image.FromFile(files[i])) { }      // fejler, hvis det ikke er et billede
+                using (Image.FromFile(files[i])) { }      // fails if it is not a picture
                 File.Copy(files[i], Path.Combine(temp, i.ToString("000") + Path.GetExtension(files[i])));
             }
             if (Directory.Exists(PictureDir)) Directory.Delete(PictureDir, true);
@@ -1060,7 +1060,7 @@ namespace EasyDesktop
 
         static string Clean(string s) { return s.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ').Trim(); }
 
-        // Behold en kopi af genvejsfiler, så de virker, selv om skrivebordet ryddes
+        // Keep a copy of shortcut files, so they work even if the desktop is cleaned up
         public static string Keep(string file)
         {
             string ext = Path.GetExtension(file).ToLowerInvariant();
@@ -1075,13 +1075,13 @@ namespace EasyDesktop
             return copy;
         }
 
-        // ---------- Backup: alt i én zip-fil, som også kan hentes på en anden pc ----------
+        // ---------- Backup: everything in one zip file that can also be restored on another PC ----------
 
         static readonly string[] BackupDirs = { "Baggrunde", "Ikoner", "Genveje" };
 
         public static void Backup(string file)
         {
-            string temp = file + ".ny";
+            string temp = file + ".new";
             using (var zip = new ZipArchive(File.Create(temp), ZipArchiveMode.Create))
             {
                 foreach (var f in new[] { ListFile, SettingsFile }) if (File.Exists(f)) Put(zip, f, Path.GetFileName(f));
@@ -1099,16 +1099,16 @@ namespace EasyDesktop
             using (var to = zip.CreateEntry(name).Open()) { var b = File.ReadAllBytes(file); to.Write(b, 0, b.Length); }
         }
 
-        // Henter en backup (zip) eller bare en liste med genveje (txt). Giver false, hvis filen ikke er en af delene.
+        // Restores a backup (zip) or just a list of shortcuts (txt). Returns false if the file is neither.
         public static bool Restore(string file)
         {
             bool zipped = Path.GetExtension(file).ToLowerInvariant() == ".zip";
-            string temp = Path.Combine(Dir, "Henter");
+            string temp = Path.Combine(Dir, "Restoring");
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
             Directory.CreateDirectory(temp);
             try
             {
-                // Pak først ud ved siden af, og tag kun de filer og mapper, der hører til
+                // Unpack next to it first, and take only the files and folders that belong
                 if (!zipped) File.Copy(file, Path.Combine(temp, "genveje.txt"));
                 else using (var zip = new ZipArchive(File.OpenRead(file), ZipArchiveMode.Read))
                     foreach (var e in zip.Entries)
@@ -1126,7 +1126,7 @@ namespace EasyDesktop
                 var list = Read(Path.Combine(temp, "genveje.txt"));
                 if (list == null) return false;
 
-                // Kopierede genvejsfiler ligger i en anden brugers mappe, hvis backuppen er fra en anden pc
+                // Copied shortcut files are in another user's folder if the backup is from another PC
                 foreach (var s in Shortcut.Flat(list))
                 {
                     var m = Regex.Match(s.Target, @"\\EasyDesktop\\Genveje\\([^\\]+)$");
@@ -1137,7 +1137,7 @@ namespace EasyDesktop
                     foreach (var d in BackupDirs)
                     {
                         string from = Path.Combine(temp, d), to = Path.Combine(Dir, d);
-                        if (d != "Genveje" && Directory.Exists(to)) Directory.Delete(to, true);     // gamle kopier bruger stadig filerne i Genveje
+                        if (d != "Genveje" && Directory.Exists(to)) Directory.Delete(to, true);     // old copies still use the files in Genveje
                         if (!Directory.Exists(from)) continue;
                         Directory.CreateDirectory(to);
                         foreach (var f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
@@ -1168,7 +1168,7 @@ namespace EasyDesktop
     }
 
     // =====================================================================
-    //  Udseende
+    //  Look
     // =====================================================================
     static class Ui
     {
@@ -1205,7 +1205,7 @@ namespace EasyDesktop
             return p;
         }
 
-        // Baggrunden skaleres én gang; alle dele af vinduet tegner deres eget udsnit af den
+        // The background is scaled once; every part of the window draws its own section of it
         static Bitmap back;
         static Form backForm;
 
@@ -1223,7 +1223,7 @@ namespace EasyDesktop
             {
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 g.DrawImage(picture, (w - picture.Width * k) / 2, (h - picture.Height * k) / 2, picture.Width * k, picture.Height * k);
-                g.FillRectangle(b, 0, 0, w, header);    // så ur og knapper altid kan læses
+                g.FillRectangle(b, 0, 0, w, header);    // so the clock and buttons can always be read
             }
         }
 
@@ -1269,8 +1269,8 @@ namespace EasyDesktop
         protected override void OnPaintBackground(PaintEventArgs e) { Ui.PaintBack(e.Graphics, this); }
     }
 
-    // Nogle programmer starter først en lille opstarter, som så åbner det rigtige vindue (fx spil).
-    // Det må Windows ikke altid lægge forrest, og så havner det bag EasyDesktop. Her hentes det frem.
+    // Some programs first start a small launcher, which then opens the real window (e.g. games).
+    // Windows does not always let that one come to the front, so it ends up behind EasyDesktop. Here it is brought forward.
     static class Front
     {
         delegate bool EnumProc(IntPtr h, IntPtr l);
@@ -1289,7 +1289,7 @@ namespace EasyDesktop
         static DateTime until;
         static HashSet<IntPtr> known;
 
-        // Almindelige vinduer: synlige, med titel og ikke hjælpevinduer eller skjulte apps
+        // Ordinary windows: visible, with a title, and not tool windows or hidden apps
         static HashSet<IntPtr> Windows()
         {
             var found = new HashSet<IntPtr>();
@@ -1303,8 +1303,8 @@ namespace EasyDesktop
             return found;
         }
 
-        // Kaldes, når der er klikket på et felt. Kun vinduer, der åbner i de næste tre minutter, hentes frem,
-        // og kun mens EasyDesktop selv er forrest, så et vindue aldrig lægger sig over noget, der er i brug.
+        // Called when a tile has been clicked. Only windows that open within the next three minutes are brought forward,
+        // and only while EasyDesktop itself is in front, so a window never covers something in use.
         public static void Follow(Form form)
         {
             try
@@ -1334,7 +1334,7 @@ namespace EasyDesktop
         }
     }
 
-    // Sluk og genstart. Venter Windows på at gøre en opdatering færdig, kommer den med.
+    // Turn off and restart. If Windows is waiting to finish an update, it is included.
     static class Power
     {
         [StructLayout(LayoutKind.Sequential, Pack = 4)] struct Privilege { public int Count; public long Luid; public int Attr; }
@@ -1345,7 +1345,7 @@ namespace EasyDesktop
         [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr token, bool all, ref Privilege p, int size, IntPtr old, IntPtr oldSize);
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern uint InitiateShutdown(string machine, string message, int seconds, int flags, uint reason);
 
-        // Windows laver de her nøgler, når en opdatering mangler en genstart. De læses kun.
+        // Windows creates these keys when an update needs a restart. They are only read.
         public static bool UpdateReady
         {
             get
@@ -1373,7 +1373,7 @@ namespace EasyDesktop
             try
             {
                 IntPtr token;
-                if (!OpenProcessToken(GetCurrentProcess(), 0x28, out token)) return false;      // ret og læs rettigheder
+                if (!OpenProcessToken(GetCurrentProcess(), 0x28, out token)) return false;      // adjust and query privileges
                 try
                 {
                     var p = new Privilege { Count = 1, Attr = 2 };
@@ -1381,7 +1381,7 @@ namespace EasyDesktop
                     AdjustTokenPrivileges(token, false, ref p, 0, IntPtr.Zero, IntPtr.Zero);
                 }
                 finally { CloseHandle(token); }
-                // 0x40 = installér opdateringer, 4 = genstart, 8 = sluk. Årsagen er "planlagt".
+                // 0x40 = install updates, 4 = restart, 8 = turn off. The reason is "planned".
                 return InitiateShutdown(null, null, 0, 0x40 | (restart ? 4 : 8), 0x80000000) == 0;
             }
             catch { return false; }
@@ -1407,7 +1407,7 @@ namespace EasyDesktop
             if (click != null) Click += click;
         }
 
-        // I hovedvinduet må mellemrum og Enter ikke ramme en knap ved et uheld
+        // In the main window, Space and Enter must not press a button by accident
         public Btn NoFocus() { SetStyle(ControlStyles.Selectable, false); TabStop = false; return this; }
 
         void Fit()
@@ -1428,7 +1428,7 @@ namespace EasyDesktop
     }
 
     // =====================================================================
-    //  Ikoner - det samme store ikon, som Windows selv viser
+    //  Icons - the same large icon that Windows itself shows
     // =====================================================================
     static class Icons
     {
@@ -1472,7 +1472,7 @@ namespace EasyDesktop
             if (!string.IsNullOrEmpty(own))
                 try { using (var img = OwnIcon.Load(own)) return Fit(img, size); } catch { }
 
-            // Feltet "Internet" får browserens eget ikon, andre hjemmesider deres logo
+            // The tile "Internet" gets the browser's own icon, other websites their logo
             string path = s.Kind == "mail" ? Outlook.Find() : s.Kind != "web" ? s.ShellPath : s.Name == "Internet" ? Browser.Exe() : null;
             if (path != null)
                 try { return FromShell(path, size); } catch { }
@@ -1482,10 +1482,10 @@ namespace EasyDesktop
             return Letter(s, size);
         }
 
-        // Windows' eget miniaturebillede: hurtigt, vendt rigtigt, og kan også vise iPhone-billeder, hvis Windows kan
-        public static Image Thumbnail(string file, int size) { return FromShell(file, size, 9); }     // 8 = kun miniature, 1 = må være større
+        // Windows' own thumbnail: fast, turned the right way, and can also show iPhone pictures if Windows can
+        public static Image Thumbnail(string file, int size) { return FromShell(file, size, 9); }     // 8 = thumbnail only, 1 = may be larger
 
-        static Image FromShell(string path, int size) { return FromShell(path, size, 4); }    // 4 = kun ikon
+        static Image FromShell(string path, int size) { return FromShell(path, size, 4); }    // 4 = icon only
 
         static Image FromShell(string path, int size, int flags)
         {
@@ -1508,13 +1508,13 @@ namespace EasyDesktop
                 ReleaseDC(IntPtr.Zero, dc);
                 if (lines == 0) throw new Exception("Intet ikon");
 
-                // Gamle ikoner har ingen gennemsigtighed; vis dem som helt dækkende
+                // Old icons have no transparency; show them as fully opaque
                 bool alpha = false;
                 for (int i = 3; i < bits.Length && !alpha; i += 4) alpha = bits[i] != 0;
                 if (!alpha) for (int i = 3; i < bits.Length; i += 4) bits[i] = 255;
 
-                // Windows leverer farverne enten ganget med gennemsigtigheden eller ej. Er en farve
-                // større end gennemsigtigheden, er de ikke ganget; ellers bliver kanterne takkede.
+                // Windows delivers the colours either multiplied by the transparency or not. If a colour is
+                // greater than the transparency, they are not multiplied; otherwise the edges become jagged.
                 var format = PixelFormat.Format32bppPArgb;
                 for (int i = 0; i < bits.Length; i += 4)
                     if (bits[i] > bits[i + 3] || bits[i + 1] > bits[i + 3] || bits[i + 2] > bits[i + 3]) { format = PixelFormat.Format32bppArgb; break; }
@@ -1541,7 +1541,7 @@ namespace EasyDesktop
             return bmp;
         }
 
-        // Er der intet logo, vises en farvet cirkel med det første bogstav
+        // Without a logo, a coloured circle with the first letter is shown
         static Image Letter(Shortcut s, int size)
         {
             int sum = 0;
@@ -1562,7 +1562,7 @@ namespace EasyDesktop
     }
 
     // =====================================================================
-    //  Tavlen med de store felter
+    //  The board with the big tiles
     // =====================================================================
     class Board : Control
     {
@@ -1580,7 +1580,7 @@ namespace EasyDesktop
             dragging = false;
         }
 
-        Shortcut group;     // den gruppe, der er åbnet, så dens genveje vises store
+        Shortcut group;     // the open group, whose shortcuts are shown large
         int over = -1, grabbed = -1;
         bool dragging;
         bool pressedOutside;
@@ -1611,15 +1611,15 @@ namespace EasyDesktop
         int Count { get { return Items.Count + (Editing ? 1 : 0); } }
         int Columns { get { return Math.Max(1, (Width - Gap) / (W + Gap)); } }
 
-        // Højden af én række felter til daglig
+        // The height of one row of tiles in daily use
         public int RowHeight { get { return Ui.U(new[] { 160, 205, 265 }[Store.TileSize]) + Gap; } }
 
         public int NeededHeight { get { int rows, used; Slot(-1, out rows, out used); return Gap + rows * (H + Gap); } }
 
-        // Nyheder og grupper med mere end 8 ikoner fylder to pladser
+        // News and groups with more than 8 icons take two slots
         int Span(int i) { return i < Items.Count && (Items[i].IsNews || Items[i].Children.Count > 8) ? Math.Min(2, Columns) : 1; }
 
-        // Pladsen til felt i (X = kolonne, Y = række), og hvor mange rækker og kolonner der bruges i alt
+        // The slot of tile i (X = column, Y = row), and how many rows and columns are used in total
         Point Slot(int i, out int rows, out int used)
         {
             int x = 0, y = 0;
@@ -1656,13 +1656,13 @@ namespace EasyDesktop
                 {
                     BeginInvoke((MethodInvoker)delegate
                     {
-                        // Alle felter til samme side får logoet
+                        // All tiles for the same site get the logo
                         foreach (var t in Shortcut.Flat(Items).Where(i => i.Kind == "web" && i.Icon != null)) { t.Icon.Dispose(); t.Icon = null; }
                         LoadIcons();
                         Invalidate();
                     });
                 }
-                catch (InvalidOperationException) { }    // vinduet er lukket eller ikke klar; logoet er gemt til næste gang
+                catch (InvalidOperationException) { }    // the window is closed or not ready; the logo is stored for next time
             });
         }
 
@@ -1671,7 +1671,7 @@ namespace EasyDesktop
             int rows, used;
             var at = Slot(i, out rows, out used);
             int left = (Width - used * (W + Gap) + Gap) / 2;
-            // Med et billede bagved står felterne i bunden, så ansigter ikke bliver dækket
+            // With a picture behind them, the tiles are at the bottom, so faces are not covered
             int down = Ui.HasBack ? Math.Max(0, Height - Gap - rows * (H + Gap)) : 0;
             return new Rectangle(left + at.X * (W + Gap), down + Gap + at.Y * (H + Gap), Span(i) * (W + Gap) - Gap, H);
         }
@@ -1679,7 +1679,7 @@ namespace EasyDesktop
         Rectangle EditBtn(Rectangle r) { return new Rectangle(r.X + Ui.U(10), r.Bottom - Ui.U(50), r.Width / 2 - Ui.U(14), Ui.U(40)); }
         Rectangle RemoveBtn(Rectangle r) { return new Rectangle(r.X + r.Width / 2 + Ui.U(4), r.Bottom - Ui.U(50), r.Width / 2 - Ui.U(14), Ui.U(40)); }
 
-        // Navnet på stedet i baggrunden. Et klik åbner en side, hvor man kan læse mere.
+        // The name of the place in the background. A click opens a page where you can read more.
         Shortcut place;
         string credit = "";
         bool overPlace;
@@ -1691,7 +1691,7 @@ namespace EasyDesktop
             Invalidate();
         }
 
-        // Øverst til højre på billedet. Tom, når den ikke skal vises, eller hvis den ville dække et felt.
+        // At the top right of the picture. Empty when it should not be shown or would cover a tile.
         Rectangle PlaceBox()
         {
             if (place == null || Editing || group != null || Parent == null) return Rectangle.Empty;
@@ -1714,22 +1714,22 @@ namespace EasyDesktop
             {
                 var how = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
                 TextRenderer.DrawText(g, place.Name, big, new Rectangle(x, r.Y + Ui.U(8), w, Ui.U(34)), Ui.Txt, how);
-                TextRenderer.DrawText(g, opening ? L.T("Åbner…") : L.T("Tryk her for at læse mere"), mid, new Rectangle(x, r.Y + Ui.U(42), w, Ui.U(28)), Ui.Accent, how);
+                TextRenderer.DrawText(g, opening ? L.T("Opening…") : L.T("Click here to read more"), mid, new Rectangle(x, r.Y + Ui.U(42), w, Ui.U(28)), Ui.Accent, how);
                 TextRenderer.DrawText(g, credit, small, new Rectangle(x, r.Y + Ui.U(72), w, Ui.U(22)), Ui.Dim, how);
             }
         }
 
-        // Det, der vises i den åbne gruppe eller det åbne nyhedsfelt
+        // What is shown in the open group or the open news tile
         List<Shortcut> Shown { get { return group.IsNews ? group.News.Take(NewsRows).ToList() : group.Children; } }
         int NewsH { get { return Ui.U(72); } }
         int NewsRows { get { return Math.Max(1, (Parent.ClientSize.Height - Ui.U(60 + 76 + 24)) / NewsH); } }
 
-        // En gruppe vises med fire i hver række. Felterne gøres lavere, hvis de ellers ikke kan være der.
+        // A group is shown with four in each row. The tiles are made lower if they would not fit otherwise.
         int GroupCols { get { return Math.Max(1, Math.Min(group.Children.Count, Math.Min(4, Columns))); } }
         int GroupRows { get { return Math.Max(1, (group.Children.Count + GroupCols - 1) / GroupCols); } }
         int GroupH { get { return Math.Max(Ui.U(110), Math.Min(H, (Parent.ClientSize.Height - Ui.U(60 + 72)) / GroupRows - Gap)); } }
 
-        // Den åbne gruppe ligger i det, der kan ses af tavlen
+        // The open group lies within the visible part of the board
         Rectangle GroupBox()
         {
             if (group.IsNews)
@@ -1794,7 +1794,7 @@ namespace EasyDesktop
                     g.DrawLine(pen, cx - a, cy, cx + a, cy);
                     g.DrawLine(pen, cx, cy - a, cx, cy + a);
                 }
-                Label(g, L.T("Tilføj"), new Rectangle(r.X, cy + a, r.Width, Ui.U(50)), Ui.Txt, 14f, FontStyle.Bold);
+                Label(g, L.T("Add"), new Rectangle(r.X, cy + a, r.Width, Ui.U(50)), Ui.Txt, 14f, FontStyle.Bold);
             }
             if (dragging && grabbed >= 0)
             {
@@ -1802,7 +1802,7 @@ namespace EasyDesktop
                 Tile(g, Items[grabbed], new Rectangle(mouse.X - r.Width / 2, mouse.Y - r.Height / 3, r.Width, r.Height), true);
             }
             if (!Editing && Items.Count == 0)
-                Label(g, L.T("Tryk Ctrl+Shift+T for at tilføje genveje"), ClientRectangle, Ui.Dim, 16f, FontStyle.Regular);
+                Label(g, L.T("Press Ctrl+Shift+T to add shortcuts"), ClientRectangle, Ui.Dim, 16f, FontStyle.Regular);
             PaintPlace(g);
             if (group != null) PaintGroup(g);
         }
@@ -1824,17 +1824,17 @@ namespace EasyDesktop
         {
             var c = CloseBtn();
             Ui.Box(g, c, 10, Ui.Card, over == Shown.Count ? Ui.Accent : Ui.Border, over == Shown.Count ? 3 : 1);
-            Label(g, L.T("Tilbage"), c, Ui.Txt, 14f, FontStyle.Regular);
+            Label(g, L.T("Back"), c, Ui.Txt, 14f, FontStyle.Regular);
         }
 
-        // En overskrift i et nyhedsfelt
+        // A headline in a news tile
         Rectangle NewsRow(Rectangle r, int i)
         {
             int head = Ui.U(new[] { 30, 36, 44 }[Store.TileSize]), h = (r.Height - (Editing ? Ui.U(50) : 0) - head - Ui.U(8)) / 3;
             return new Rectangle(r.X + Ui.U(8), r.Y + head + i * h, r.Width - Ui.U(16), h);
         }
 
-        // En stor overskrift, når nyhedsfeltet er åbnet
+        // A large headline when the news tile is open
         static void NewsLine(Graphics g, Shortcut s, Rectangle r, bool hot)
         {
             bool opening = IsOpening(s);
@@ -1842,7 +1842,7 @@ namespace EasyDesktop
             using (var f = new Font("Segoe UI", 16f))
             using (var b = new SolidBrush(opening ? Ui.Accent : Ui.Txt))
             using (var sf = new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisWord })
-                g.DrawString(opening ? L.T("Åbner…") : s.Name, f, b, new Rectangle(r.X + Ui.U(16), r.Y + Ui.U(3), r.Width - Ui.U(32), r.Height - Ui.U(6)), sf);
+                g.DrawString(opening ? L.T("Opening…") : s.Name, f, b, new Rectangle(r.X + Ui.U(16), r.Y + Ui.U(3), r.Width - Ui.U(32), r.Height - Ui.U(6)), sf);
         }
 
         void NewsTile(Graphics g, Shortcut s, Rectangle r, bool hot)
@@ -1852,7 +1852,7 @@ namespace EasyDesktop
             var first = NewsRow(r, 0);
             Label(g, s.Name, new Rectangle(r.X + Ui.U(8), r.Y + Ui.U(4), r.Width - Ui.U(16), first.Y - r.Y - Ui.U(4)), Ui.Accent, size + 1, FontStyle.Bold);
             if (s.News.Count == 0)
-                Label(g, L.T(s.NewsFailed ? "Nyhederne kunne ikke hentes" : "Henter…"), new Rectangle(first.X, first.Y, first.Width, first.Height * 3), Ui.Dim, size, FontStyle.Regular);
+                Label(g, L.T(s.NewsFailed ? "The news could not be loaded" : "Loading…"), new Rectangle(first.X, first.Y, first.Width, first.Height * 3), Ui.Dim, size, FontStyle.Regular);
             using (var f = new Font("Segoe UI", size))
             using (var sf = new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisWord })
                 for (int i = 0; i < Math.Min(3, s.News.Count); i++)
@@ -1863,8 +1863,8 @@ namespace EasyDesktop
                         g.DrawString(s.News[i].Name, f, b, new Rectangle(row.X + Ui.U(8), row.Y + Ui.U(2), row.Width - Ui.U(16), row.Height - Ui.U(4)), sf);
                 }
             if (!Editing) return;
-            Small(g, L.T("Ret"), EditBtn(r));
-            Small(g, L.T("Fjern"), RemoveBtn(r));
+            Small(g, L.T("Edit"), EditBtn(r));
+            Small(g, L.T("Remove"), RemoveBtn(r));
         }
 
         public void FetchNews()
@@ -1872,7 +1872,7 @@ namespace EasyDesktop
             foreach (var s in Items.Where(i => i.IsNews)) Feed.Fetch(s, this, Invalidate);
         }
 
-        // Et gruppefelt viser alle sine ikoner i to rækker
+        // A group tile shows all its icons in two rows
         static void MiniIcons(Graphics g, Shortcut s, Rectangle r)
         {
             int n = Math.Min(s.Children.Count, Shortcut.MaxChildren);
@@ -1882,7 +1882,7 @@ namespace EasyDesktop
             int top = r.Y + (r.Height - rows * m - (rows - 1) * gap) / 2;
             for (int i = 0; i < n; i++)
             {
-                int inRow = Math.Min(cols, n - i / cols * cols), wide = inRow * m + (inRow - 1) * gap;    // den sidste række står i midten
+                int inRow = Math.Min(cols, n - i / cols * cols), wide = inRow * m + (inRow - 1) * gap;    // the last row is centred
                 if (s.Children[i].Icon != null)
                     g.DrawImage(s.Children[i].Icon, new Rectangle(r.X + (r.Width - wide) / 2 + i % cols * (m + gap), top + i / cols * (m + gap), m, m));
             }
@@ -1900,12 +1900,12 @@ namespace EasyDesktop
                 int m = Math.Min(IconSize, area - text - Ui.U(10));
                 g.DrawImage(s.Icon, new Rectangle(r.X + (r.Width - m) / 2, r.Y + Ui.U(8) + (area - text - m) / 2, m, m));
             }
-            Label(g, opening ? L.T("Åbner…") : s.Name, new Rectangle(r.X + Ui.U(8), r.Y + area - text, r.Width - Ui.U(16), text - Ui.U(4)),
+            Label(g, opening ? L.T("Opening…") : s.Name, new Rectangle(r.X + Ui.U(8), r.Y + area - text, r.Width - Ui.U(16), text - Ui.U(4)),
                 opening ? Ui.Accent : Ui.Txt, new[] { 13f, 16f, 20f }[Store.TileSize], FontStyle.Bold);
             if (Editing)
             {
-                Small(g, L.T("Ret"), EditBtn(r));
-                Small(g, L.T("Fjern"), RemoveBtn(r));
+                Small(g, L.T("Edit"), EditBtn(r));
+                Small(g, L.T("Remove"), RemoveBtn(r));
             }
         }
 
@@ -1981,7 +1981,7 @@ namespace EasyDesktop
             int hit = Hit(e.Location);
             if (group != null)
             {
-                // Tilbage, eller et klik ved siden af gruppen, lukker den igen
+                // Back, or a click beside the group, closes it again
                 if ((DateTime.UtcNow - groupOpened).TotalMilliseconds < 600) return;
                 if (hit == Shown.Count && hit == Hit(down)) CloseGroup();
                 else if (hit < 0) { if (pressedOutside && !GroupBox().Contains(e.Location)) CloseGroup(); }
@@ -1999,14 +1999,14 @@ namespace EasyDesktop
                 else if (EditBtn(r).Contains(e.Location)) EditClicked(s);
                 return;
             }
-            if (s.IsNews && s.News.Count == 0) { s.NewsFailed = false; FetchNews(); Invalidate(); return; }     // prøv igen
+            if (s.IsNews && s.News.Count == 0) { s.NewsFailed = false; FetchNews(); Invalidate(); return; }     // try again
             if (s.IsGroup || s.IsNews) { group = s; over = -1; groupOpened = DateTime.UtcNow; Invalidate(); return; }
             Launch(s);
         }
 
         void Launch(Shortcut s)
         {
-            // Et dobbeltklik må ikke åbne det samme to gange, eller ramme noget i en gruppe, der lige er åbnet
+            // A double-click must not open the same thing twice, or hit something in a group that has just opened
             if (group != null && (DateTime.UtcNow - groupOpened).TotalMilliseconds < 600) return;
             if (IsOpening(s)) return;
             try
@@ -2019,13 +2019,13 @@ namespace EasyDesktop
             catch (Exception ex)
             {
                 s.Opened = DateTime.MinValue;
-                MessageBox.Show(FindForm(), L.T("\"{0}\" kunne ikke åbnes.", s.Name) + "\n\n" + ex.Message, "EasyDesktop");
+                MessageBox.Show(FindForm(), L.T("\"{0}\" could not be opened.", s.Name) + "\n\n" + ex.Message, "EasyDesktop");
             }
         }
     }
 
     // =====================================================================
-    //  Hovedvindue
+    //  Main window
     // =====================================================================
     class MainForm : Form
     {
@@ -2033,7 +2033,7 @@ namespace EasyDesktop
         readonly Panel top, scroll;
         readonly FlowLayoutPanel tools;
         readonly Label clock, date, hint;
-        bool updateReady;       // Windows har en opdatering klar
+        bool updateReady;       // Windows has an update ready
         readonly Btn overBtn, nextBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn;
         readonly Timer timer = new Timer { Interval = 1000 }, checkTimer = new Timer { Interval = 5000 }, newsTimer = new Timer { Interval = 10 * 60 * 1000 };
         bool allowClose;
@@ -2041,7 +2041,7 @@ namespace EasyDesktop
         string pictureFile = "";
         string backKey = "";
         int pictureStep = -1;
-        string noPictures = "";     // en mappe uden brugbare billeder; prøv ikke igen og igen
+        string noPictures = "";     // a folder without usable pictures; do not try again and again
 
         List<Shortcut> Items { get { return board.Items; } }
 
@@ -2061,10 +2061,10 @@ namespace EasyDesktop
             clock = new Label { BackColor = Color.Transparent, AutoSize = true, Font = new Font("Segoe UI", 32f, FontStyle.Bold), Location = new Point(Ui.U(24), Ui.U(8)) };
             date = new Label { BackColor = Color.Transparent, AutoSize = true, Font = new Font("Segoe UI", 16f), Location = new Point(Ui.U(30), Ui.U(74)) };
             helpBtn = new Btn("?", (s, e) => { using (var d = new HelpDialog()) d.ShowDialog(this); }).NoFocus();
-            overBtn = new Btn(L.T("Start forfra"), (s, e) => StartOver()).NoFocus();
-            offBtn = new Btn(L.T("Sluk"), (s, e) => TurnOff()).NoFocus();
-            nextBtn = new Btn(L.T("Næste billeder"), (s, e) => { Collage.Next(); Tick(); }).NoFocus();
-            doneBtn = new Btn(L.T("Gem og lås"), (s, e) => { if (Store.Save(Items)) SetEditing(false); }).NoFocus();
+            overBtn = new Btn(L.T("Start over"), (s, e) => StartOver()).NoFocus();
+            offBtn = new Btn(L.T("Turn off"), (s, e) => TurnOff()).NoFocus();
+            nextBtn = new Btn(L.T("Next pictures"), (s, e) => { Collage.Next(); Tick(); }).NoFocus();
+            doneBtn = new Btn(L.T("Save and lock"), (s, e) => { if (Store.Save(Items)) SetEditing(false); }).NoFocus();
             doneBtn.Main = true;
             top = new BackPanel { Dock = DockStyle.Top, Height = Ui.U(116) };
             top.Controls.AddRange(new Control[] { clock, date, overBtn, offBtn, doneBtn, helpBtn, nextBtn });
@@ -2074,11 +2074,11 @@ namespace EasyDesktop
             lookBtn = new Btn("", (s, e) => { Store.Dark = !Store.Dark; ShowAll(); }).NoFocus();
             fullBtn = new Btn("", (s, e) => { Store.FullScreen = !Store.FullScreen; ShowAll(); }).NoFocus();
             autoBtn = new Btn("", (s, e) => ToggleAuto()).NoFocus();
-            picBtn = new Btn(L.T("Baggrund"), (s, e) => PickPicture()).NoFocus();
+            picBtn = new Btn(L.T("Background"), (s, e) => PickPicture()).NoFocus();
             pinBtn = new Btn("", (s, e) => PickPin()).NoFocus();
             copyBtn = new Btn(L.T("Backup"), (s, e) => Backup()).NoFocus();
-            updateBtn = new Btn(L.T("Hent ny version"), (s, e) => RunUpdate()).NoFocus();
-            closeBtn = new Btn(L.T("Luk programmet"), (s, e) => Quit()).NoFocus();
+            updateBtn = new Btn(L.T("Get new version"), (s, e) => RunUpdate()).NoFocus();
+            closeBtn = new Btn(L.T("Close program"), (s, e) => Quit()).NoFocus();
             langBtn = new Btn("", (s, e) => PickLanguage()).NoFocus();
             tools = new BackFlow { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Ui.U(24), Ui.U(4), Ui.U(16), 0), Visible = false };
             tools.Controls.AddRange(new Control[] { sizeBtn, lookBtn, picBtn, langBtn, fullBtn, autoBtn, pinBtn, copyBtn, updateBtn, closeBtn });
@@ -2106,12 +2106,12 @@ namespace EasyDesktop
             newsTimer.Tick += (s, e) => board.FetchNews();
             newsTimer.Start();
             checkTimer.Tick += (s, e) => { checkTimer.Interval = 6 * 60 * 60 * 1000; Updates.Check(this, ShowUpdate); };
-            checkTimer.Start();     // kort efter start og derefter hver sjette time
+            checkTimer.Start();     // shortly after start and then every six hours
             DragEnter += (s, e) => { if (board.Editing && e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
             DragDrop += (s, e) => { if (board.Editing) foreach (var f in (string[])e.Data.GetData(DataFormats.FileDrop)) AddPath(f); };
             Tick();
             Shown += (s, e) => { board.FetchNews(); UsePicture(); };
-            SetEditing(isNew);      // første gang er der noget at sætte op; ellers altid låst
+            SetEditing(isNew);      // the first time there is something to set up; otherwise always locked
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
@@ -2128,21 +2128,21 @@ namespace EasyDesktop
             using (var d = new PinDialog(false)) return d.ShowDialog(this) == DialogResult.OK;
         }
 
-        // Gemmes som alt andet i Tilpas først ved "Gem og lås"
+        // Like everything else in the editing view, saved only by "Save and lock"
         void PickPin()
         {
-            string what = "ny";
+            string what = "new";
             if (Store.Pin != "")
-                using (var d = new ChoiceDialog(L.T("Pinkode"), L.T("Hvad vil du?"), new[] { L.T("Skift pinkoden"), L.T("Fjern pinkoden"), L.T("Fortryd") }, new[] { "ny", "fjern", "" }))
+                using (var d = new ChoiceDialog(L.T("PIN"), L.T("What would you like to do?"), new[] { L.T("Change the PIN"), L.T("Remove the PIN"), L.T("Cancel") }, new[] { "new", "remove", "" }))
                     what = d.ShowDialog(this) == DialogResult.OK ? d.Choice : "";
-            if (what == "fjern") Store.Pin = "";
-            if (what == "ny") using (var d = new PinDialog(true)) if (d.ShowDialog(this) == DialogResult.OK) Store.SetPin(d.Code);
+            if (what == "remove") Store.Pin = "";
+            if (what == "new") using (var d = new PinDialog(true)) if (d.ShowDialog(this) == DialogResult.OK) Store.SetPin(d.Code);
             ShowAll();
         }
 
         void Quit() { allowClose = true; Close(); }
 
-        // Alt+F4 lukker ikke, men Windows må gerne lukke ned
+        // Alt+F4 does not close it, but Windows may shut down
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             if (!allowClose && e.CloseReason == CloseReason.UserClosing) e.Cancel = true;
@@ -2153,7 +2153,7 @@ namespace EasyDesktop
 
         void Tick()
         {
-            string t = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture), d = DateTime.Now.ToString(L.T("dddd 'den' d. MMMM"), L.Culture);
+            string t = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture), d = DateTime.Now.ToString(L.T("dddd, MMMM d"), L.Culture);
             if (clock.Text != t)
             {
                 clock.Text = t;
@@ -2164,7 +2164,7 @@ namespace EasyDesktop
             if (Collage.Page != pictureStep) { pictureStep = Collage.Page; UsePicture(); }
         }
 
-        void ShowOff() { offBtn.Text = L.T(updateReady ? "Opdater og sluk" : "Sluk"); }
+        void ShowOff() { offBtn.Text = L.T(updateReady ? "Update and turn off" : "Turn off"); }
 
         void PlaceButtons()
         {
@@ -2188,16 +2188,16 @@ namespace EasyDesktop
                 Ui.MakeBack(this, picture, scroll.Top);
                 Invalidate(true);
             }
-            UseFolder();    // laver kun en ny collage, hvis vinduet eller felterne har fået en anden størrelse
+            UseFolder();    // makes a new collage only if the window or the tiles have changed size
             board.Location = new Point(0, scroll.AutoScrollPosition.Y);
-            // Gør plads til rullebjælken på forhånd, så der ikke også kommer en vandret
+            // Make room for the scroll bar in advance, so a horizontal one does not appear too
             board.Width = scroll.Width;
             if (board.NeededHeight > scroll.Height) board.Width = scroll.Width - SystemInformation.VerticalScrollBarWidth;
             board.Height = Math.Max(board.NeededHeight, scroll.Height);
             board.Invalidate();
         }
 
-        // Vis alt igen efter en ændring
+        // Show everything again after a change
         void ShowAll()
         {
             Ui.Use(Store.Dark);
@@ -2205,28 +2205,28 @@ namespace EasyDesktop
             ForeColor = clock.ForeColor = Ui.Txt;
             date.ForeColor = Ui.Dim;
             ShowOff();
-            doneBtn.Text = L.T("Gem og lås");
-            overBtn.Text = L.T(board.Editing ? "Fortryd alt" : L.T("Start forfra"));
-            picBtn.Text = L.T("Baggrund");
-            nextBtn.Text = L.T(Store.PictureFolder == Spotlight.Choice ? "Næste billede" : "Næste billeder");
+            doneBtn.Text = L.T("Save and lock");
+            overBtn.Text = L.T(board.Editing ? "Undo all" : L.T("Start over"));
+            picBtn.Text = L.T("Background");
+            nextBtn.Text = L.T(Store.PictureFolder == Spotlight.Choice ? "Next picture" : "Next pictures");
             copyBtn.Text = L.T("Backup");
             ShowUpdate();
-            closeBtn.Text = L.T("Luk programmet");
-            langBtn.Text = L.T("Sprog: {0}", L.Name);
-            hint.Text = L.T("Træk et felt for at flytte det. Ctrl+Shift+T åbner Tilpas igen.") + "  Version " + Program.Version;
+            closeBtn.Text = L.T("Close program");
+            langBtn.Text = L.T("Language: {0}", L.Name);
+            hint.Text = L.T("Drag a tile to move it. Ctrl+Shift+T opens this view again.") + "  Version " + Program.Version;
             Tick();
             PlaceButtons();
-            sizeBtn.Text = L.T(new[] { "Størrelse: Lille", "Størrelse: Mellem", "Størrelse: Stor" }[Store.TileSize]);
-            lookBtn.Text = L.T(Store.Dark ? "Udseende: Mørkt" : "Udseende: Lyst");
-            fullBtn.Text = L.T(Store.FullScreen ? "Fuld skærm: Ja" : "Fuld skærm: Nej");
-            autoBtn.Text = L.T(Store.AutoStart ? "Start med Windows: Ja" : "Start med Windows: Nej");
+            sizeBtn.Text = L.T(new[] { "Size: Small", "Size: Medium", "Size: Large" }[Store.TileSize]);
+            lookBtn.Text = L.T(Store.Dark ? "Look: Dark" : "Look: Light");
+            fullBtn.Text = L.T(Store.FullScreen ? "Full screen: Yes" : "Full screen: No");
+            autoBtn.Text = L.T(Store.AutoStart ? "Start with Windows: Yes" : "Start with Windows: No");
 
-            pinBtn.Text = L.T(Store.Pin != "" ? "Pinkode: Ja" : "Pinkode: Nej");
+            pinBtn.Text = L.T(Store.Pin != "" ? "PIN: Yes" : "PIN: No");
 
             var border = Store.FullScreen ? FormBorderStyle.None : FormBorderStyle.Sizable;
             if (FormBorderStyle != border)
             {
-                // Skal ud af maksimeret først, ellers dækker vinduet ikke proceslinjen
+                // Must leave the maximised state first, otherwise the window does not cover the taskbar
                 WindowState = FormWindowState.Normal;
                 FormBorderStyle = border;
             }
@@ -2245,14 +2245,14 @@ namespace EasyDesktop
             ShowAll();
         }
 
-        // Hent det sidst gemte igen og lås. Intet af det, der er sket siden, tæller.
+        // Load what was last saved and lock. Nothing that has happened since counts.
         void StartOver()
         {
-            if (board.Editing && MessageBox.Show(this, L.T("Gå tilbage til det, der sidst blev gemt?"), "EasyDesktop",
+            if (board.Editing && MessageBox.Show(this, L.T("Go back to what was last saved?"), "EasyDesktop",
                 MessageBoxButtons.YesNo) != DialogResult.Yes) return;
             if (!board.Editing && Browser.AnyOpen)
             {
-                if (MessageBox.Show(this, L.T("Luk de åbne sider, og begynd forfra?"), "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                if (MessageBox.Show(this, L.T("Close the open pages and start over?"), "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
                 Browser.CloseAll();
             }
             board.Reset(Store.Load());
@@ -2263,8 +2263,8 @@ namespace EasyDesktop
             SetEditing(false);
         }
 
-        // Collage af en mappe. Laves i baggrunden, og det gamle billede bliver stående imens.
-        // Giver false, hvis der ikke er valgt en mappe, eller den ikke kan findes (fx en USB-nøgle, der er taget ud).
+        // Collage of a folder. Made in the background, and the old picture stays meanwhile.
+        // Returns false if no folder is chosen or it cannot be found (e.g. a USB stick that has been removed).
         bool UseFolder()
         {
             string folder = Store.PictureFolder;
@@ -2277,11 +2277,11 @@ namespace EasyDesktop
             pictureFile = key;
             Collage.Make(folder, Collage.Page, size, top.Height, bottom, this, img =>
             {
-                if (pictureFile != key) { if (img != null) img.Dispose(); return; }     // der er valgt noget andet imens
+                if (pictureFile != key) { if (img != null) img.Dispose(); return; }     // something else was chosen in the meantime
                 if (img == null)
                 {
                     noPictures = folder;
-                    if (board.Editing) MessageBox.Show(this, L.T("Der er ingen billeder i mappen, som kan vises."), "EasyDesktop");
+                    if (board.Editing) MessageBox.Show(this, L.T("There are no pictures in the folder that can be shown."), "EasyDesktop");
                     UsePicture();
                     return;
                 }
@@ -2304,14 +2304,14 @@ namespace EasyDesktop
                     if (Store.PictureFolder != Spotlight.Choice) return;
                     if (ok) UsePicture();
                     else if (board.Editing && Spotlight.Now(0) == null)
-                        MessageBox.Show(this, L.T("Billederne kunne ikke hentes. Programmet prøver selv igen senere."), "EasyDesktop");
+                        MessageBox.Show(this, L.T("The pictures could not be downloaded. The program tries again later by itself."), "EasyDesktop");
                 });
             }
             board.ShowPlace(place);
             PlaceButtons();
             if (UseFolder()) return;
             string file = place != null ? place.File : Store.PictureNow();
-            string key = file == "" ? "" : file + "|" + File.GetLastWriteTimeUtc(file).Ticks;     // samme fil kan få nyt indhold
+            string key = file == "" ? "" : file + "|" + File.GetLastWriteTimeUtc(file).Ticks;     // the same file can get new content
             if (key == pictureFile && picture != null) return;
             if (picture != null) { picture.Dispose(); picture = null; }
             pictureFile = key;
@@ -2322,17 +2322,17 @@ namespace EasyDesktop
 
         void PickPicture()
         {
-            using (var d = new ChoiceDialog(L.T("Baggrund"), L.T("Hvad skal være i baggrunden?"), 
-                new[] { L.T("Vælg et eller flere billeder"), L.T("Vælg en mappe med billeder"), L.T("Steder fra hele verden"), L.T("Fjern mine billeder") }, new[] { "vælg", "mappe", "windows", "fjern" }))
-            using (var f = new OpenFileDialog { Title = L.T("Vælg et eller flere billeder"), Multiselect = true, Filter = L.T("Billeder") + "|*.jpg;*.jpeg;*.png;*.bmp" })
+            using (var d = new ChoiceDialog(L.T("Background"), L.T("What should the background be?"), 
+                new[] { L.T("Choose one or more pictures"), L.T("Choose a folder of pictures"), L.T("Places around the world"), L.T("Remove my pictures") }, new[] { "choose", "mappe", "windows", "remove" }))
+            using (var f = new OpenFileDialog { Title = L.T("Choose one or more pictures"), Multiselect = true, Filter = L.T("Pictures") + "|*.jpg;*.jpeg;*.png;*.bmp" })
                 try
                 {
                     if (d.ShowDialog(this) != DialogResult.OK) return;
-                    if (d.Choice == "vælg" && f.ShowDialog(this) != DialogResult.OK) return;
+                    if (d.Choice == "choose" && f.ShowDialog(this) != DialogResult.OK) return;
                     noPictures = "";
                     if (d.Choice == "mappe")
                     {
-                        using (var m = new FolderBrowserDialog { Description = L.T("10 billeder ad gangen, også fra undermapper. Der skiftes hvert kvarter."), SelectedPath = Store.PictureFolder == Spotlight.Choice ? "" : Store.PictureFolder })
+                        using (var m = new FolderBrowserDialog { Description = L.T("10 pictures at a time, subfolders included. They change every 15 minutes."), SelectedPath = Store.PictureFolder == Spotlight.Choice ? "" : Store.PictureFolder })
                         {
                             if (m.ShowDialog(this) != DialogResult.OK) return;
                             Store.PictureFolder = m.SelectedPath;
@@ -2351,21 +2351,21 @@ namespace EasyDesktop
                         return;
                     }
                     Store.PictureFolder = "";
-                    Store.SetPictures(d.Choice == "vælg" ? f.FileNames : new string[0]);
+                    Store.SetPictures(d.Choice == "choose" ? f.FileNames : new string[0]);
                     Store.RestartPictures();
                     pictureFile = "";
                     UsePicture();
                     ShowAll();
                 }
-                catch (Exception ex) { MessageBox.Show(this, L.T("Billedet kunne ikke bruges.\n\n") + ex.Message, "EasyDesktop"); }
+                catch (Exception ex) { MessageBox.Show(this, L.T("The picture could not be used.\n\n") + ex.Message, "EasyDesktop"); }
         }
 
-        // Vises kun i Tilpas, så brugeren ikke bliver forstyrret til daglig
+        // Shown only in the editing view, so daily use is not disturbed
         void ShowUpdate()
         {
             string v = Updates.Newer;
             helpBtn.Main = updateBtn.Main = v != null;
-            updateBtn.Text = v != null ? L.T("Hent version {0}", v) : L.T("Hent ny version");
+            updateBtn.Text = v != null ? L.T("Get version {0}", v) : L.T("Get new version");
             helpBtn.Invalidate();
             updateBtn.Invalidate();
         }
@@ -2373,7 +2373,7 @@ namespace EasyDesktop
         void PickLanguage()
         {
             var codes = L.Available();
-            using (var d = new ChoiceDialog(L.T("Sprog"), L.T("Vælg sprog"), codes.Select(L.NameOf).ToArray(), codes))
+            using (var d = new ChoiceDialog(L.T("Language"), L.T("Choose a language"), codes.Select(L.NameOf).ToArray(), codes))
                 if (d.ShowDialog(this) == DialogResult.OK)
                 {
                     Store.Lang = d.Choice;
@@ -2385,35 +2385,35 @@ namespace EasyDesktop
         void Backup()
         {
             string what;
-            using (var d = new ChoiceDialog(L.T("Backup"), L.T("Hvad vil du?"),
-                new[] { L.T("Gem en backup"), L.T("Hent en backup"), L.T("Gå tilbage til en tidligere udgave"), L.T("Åbn mappen med filerne") },
-                new[] { "gem", "hent", "kopi", "mappe" }))
+            using (var d = new ChoiceDialog(L.T("Backup"), L.T("What would you like to do?"),
+                new[] { L.T("Save a backup"), L.T("Restore a backup"), L.T("Go back to an earlier version"), L.T("Open the folder with the files") },
+                new[] { "save", "load", "copy", "mappe" }))
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 what = d.Choice;
             }
             try
             {
-                if (what == "kopi") PickCopy();
+                if (what == "copy") PickCopy();
                 else if (what == "mappe")
                 {
                     Directory.CreateDirectory(Store.Dir);
                     Process.Start("explorer.exe", "\"" + Store.Dir + "\"");
                 }
-                else if (what == "gem")
-                    using (var f = new SaveFileDialog { Title = L.T("Gem en backup"), Filter = L.T("Backup") + "|*.zip",
+                else if (what == "save")
+                    using (var f = new SaveFileDialog { Title = L.T("Save a backup"), Filter = L.T("Backup") + "|*.zip",
                         FileName = "EasyDesktop backup " + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".zip" })
                     {
                         if (f.ShowDialog(this) != DialogResult.OK || !Store.Save(Items)) return;
                         Store.Backup(f.FileName);
-                        MessageBox.Show(this, L.T("Backuppen er gemt. Den indeholder genveje, ikoner, baggrund og indstillinger, men ingen adgangskoder."), "EasyDesktop");
+                        MessageBox.Show(this, L.T("The backup is saved. It holds shortcuts, icons, background and settings, but no passwords."), "EasyDesktop");
                     }
                 else
-                    using (var f = new OpenFileDialog { Title = L.T("Hent en backup"), Filter = L.T("Backup") + "|*.zip;*.txt" })
+                    using (var f = new OpenFileDialog { Title = L.T("Restore a backup"), Filter = L.T("Backup") + "|*.zip;*.txt" })
                     {
                         if (f.ShowDialog(this) != DialogResult.OK) return;
-                        if (MessageBox.Show(this, L.T("Erstat det, der er her nu, med backuppen?"), "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-                        if (!Store.Restore(f.FileName)) { MessageBox.Show(this, L.T("Filen er ikke en backup fra EasyDesktop."), "EasyDesktop"); return; }
+                        if (MessageBox.Show(this, L.T("Replace what is here now with the backup?"), "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                        if (!Store.Restore(f.FileName)) { MessageBox.Show(this, L.T("The file is not a backup from EasyDesktop."), "EasyDesktop"); return; }
                         board.Reset(Store.Load());
                         board.FetchNews();
                         Store.RestartPictures();
@@ -2422,7 +2422,7 @@ namespace EasyDesktop
                         ShowAll();
                     }
             }
-            catch (Exception ex) { MessageBox.Show(this, L.T("Det lykkedes ikke.") + "\n\n" + ex.Message, "EasyDesktop"); }
+            catch (Exception ex) { MessageBox.Show(this, L.T("It did not work.") + "\n\n" + ex.Message, "EasyDesktop"); }
         }
 
         void PickCopy()
@@ -2434,8 +2434,8 @@ namespace EasyDesktop
         void TurnOff()
         {
             bool update = Power.UpdateReady;
-            using (var d = new ChoiceDialog(L.T("Sluk computeren"), L.T(update ? "Windows har en opdatering klar" : "Hvad vil du?"),
-                new[] { L.T(update ? "Opdater og sluk" : "Sluk"), L.T(update ? "Opdater og genstart" : "Genstart"), L.T("Fortryd") }, new[] { "/s", "/r", "" }))
+            using (var d = new ChoiceDialog(L.T("Turn off the computer"), L.T(update ? "Windows has an update ready" : "What would you like to do?"),
+                new[] { L.T(update ? "Update and turn off" : "Turn off"), L.T(update ? "Update and restart" : "Restart"), L.T("Cancel") }, new[] { "/s", "/r", "" }))
             {
                 if (d.ShowDialog(this) != DialogResult.OK || d.Choice == "") return;
                 try { Power.Off(d.Choice == "/r", update); }
@@ -2446,22 +2446,22 @@ namespace EasyDesktop
         void ToggleAuto()
         {
             try { Store.AutoStart = !Store.AutoStart; }
-            catch (Exception ex) { MessageBox.Show(this, L.T("Det kunne ikke ændres.\n\n") + ex.Message, "EasyDesktop"); }
+            catch (Exception ex) { MessageBox.Show(this, L.T("It could not be changed.\n\n") + ex.Message, "EasyDesktop"); }
             ShowAll();
         }
 
         void RunUpdate()
         {
             if (!Store.Save(Items)) return;
-            string bat = Path.Combine(Application.StartupPath, "Opdater.bat");
+            string bat = Path.Combine(Application.StartupPath, "Update.bat");
             if (!File.Exists(bat))
             {
-                // Hentet som færdigt program: den nye version ligger under Releases
+                // Downloaded as a finished program: the new version is under Releases
                 try { Process.Start(new ProcessStartInfo("https://github.com/kennethhandersen/easydesktop/releases/latest") { UseShellExecute = true }); }
                 catch (Exception ex) { MessageBox.Show(this, ex.Message, "EasyDesktop"); }
                 return;
             }
-            if (MessageBox.Show(this, L.T("Hent den nyeste version nu?\n\nProgrammet lukker og åbner igen. Genvejene bliver, som de er."),
+            if (MessageBox.Show(this, L.T("Get the newest version now?\n\nThe program closes and opens again. Your shortcuts stay as they are."),
                 "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
             try { Process.Start(new ProcessStartInfo(bat) { UseShellExecute = true, WorkingDirectory = Application.StartupPath }); }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "EasyDesktop"); }
@@ -2480,14 +2480,14 @@ namespace EasyDesktop
                 }
                 else Add(new Shortcut("fil", Path.GetFileNameWithoutExtension(path), Store.Keep(path)));
             }
-            catch (Exception ex) { MessageBox.Show(this, L.T("Den kunne ikke tilføjes.\n\n") + ex.Message, "EasyDesktop"); }
+            catch (Exception ex) { MessageBox.Show(this, L.T("It could not be added.\n\n") + ex.Message, "EasyDesktop"); }
         }
 
         void ShowAdd()
         {
             string what;
-            using (var d = new ChoiceDialog(L.T("Tilføj genvej"), L.T("Hvad vil du tilføje?"),
-                new[] { L.T("Program"), L.T("Hjemmeside"), L.T("Mappe"), L.T("Fil"), L.T("Favoritter samlet i ét felt"), L.T("Nyheder eller sport") }, new[] { "app", "web", "mappe", "fil", "gruppe", "nyheder" }))
+            using (var d = new ChoiceDialog(L.T("Add shortcut"), L.T("What would you like to add?"),
+                new[] { L.T("Program"), L.T("Website"), L.T("Folder"), L.T("File"), L.T("Favourites together in one tile"), L.T("News or sport") }, new[] { "app", "web", "mappe", "fil", "gruppe", "nyheder" }))
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 what = d.Choice;
@@ -2502,10 +2502,10 @@ namespace EasyDesktop
                 using (var d = new EditDialog(s)) if (d.ShowDialog(this) == DialogResult.OK) Add(s);
             }
             else if (what == "fil")
-                using (var d = new OpenFileDialog { Title = L.T("Vælg en fil"), DereferenceLinks = false })
+                using (var d = new OpenFileDialog { Title = L.T("Choose a file"), DereferenceLinks = false })
                 { if (d.ShowDialog(this) == DialogResult.OK) AddPath(d.FileName); }
             else
-                using (var d = new FolderBrowserDialog { Description = L.T("Vælg en mappe") })
+                using (var d = new FolderBrowserDialog { Description = L.T("Choose a folder") })
                 { if (d.ShowDialog(this) == DialogResult.OK) AddPath(d.SelectedPath); }
         }
 
@@ -2513,8 +2513,8 @@ namespace EasyDesktop
         {
             var all = Feed.Suggestions();
             Shortcut s;
-            using (var d = new ChoiceDialog(L.T("Nyheder eller sport"), L.T("Hvor skal overskrifterne komme fra?"),
-                all.Select(a => a[0]).Concat(new[] { L.T("En anden side (RSS)") }).ToArray(), all.Select(a => a[1]).Concat(new[] { "" }).ToArray()))
+            using (var d = new ChoiceDialog(L.T("News or sport"), L.T("Where should the headlines come from?"),
+                all.Select(a => a[0]).Concat(new[] { L.T("Another site (RSS)") }).ToArray(), all.Select(a => a[1]).Concat(new[] { "" }).ToArray()))
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 s = new Shortcut("nyheder", d.Choice == "" ? "" : all.First(a => a[1] == d.Choice)[0], d.Choice);
@@ -2527,7 +2527,7 @@ namespace EasyDesktop
 
         void EditGroup(Shortcut g)
         {
-            // Der kan vælges mellem det, der ligger i gruppen, og felterne på tavlen
+            // You can choose between what is in the group and the tiles on the board
             var all = (g == null ? new List<Shortcut>() : g.Children).Concat(Items.Where(i => !i.IsGroup && !i.IsNews)).ToList();
             using (var d = new GroupDialog(g, all))
             {
@@ -2539,7 +2539,7 @@ namespace EasyDesktop
                     Items.Insert(at < 0 ? Items.Count : at, g);
                 }
                 g.Name = d.GroupName;
-                // Det, der er valgt fra, lægges tilbage på tavlen lige efter gruppen
+                // What has been deselected goes back on the board right after the group
                 Items.InsertRange(Items.IndexOf(g) + 1, g.Children.Where(c => !d.Chosen.Contains(c)).ToList());
                 Items.RemoveAll(i => d.Chosen.Contains(i));
                 g.Children.Clear();
@@ -2564,14 +2564,14 @@ namespace EasyDesktop
         {
             if (s.IsGroup)
             {
-                if (MessageBox.Show(this, L.T("Del \"{0}\" op igen?\n\nGenvejene i den bliver til almindelige felter.", s.Name),
+                if (MessageBox.Show(this, L.T("Split up \"{0}\"?\n\nIts shortcuts become ordinary tiles.", s.Name),
                     "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
                 Items.InsertRange(Items.IndexOf(s), s.Children);
                 Items.Remove(s);
                 ShowAll();
                 return;
             }
-            if (MessageBox.Show(this, L.T("Fjern \"{0}\" fra EasyDesktop?\n\nKun genvejen fjernes, ikke selve programmet eller filerne.", s.Name),
+            if (MessageBox.Show(this, L.T("Remove \"{0}\" from EasyDesktop?\n\nOnly the shortcut is removed, not the program or the files.", s.Name),
                 "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
             Items.Remove(s);
             ShowAll();
@@ -2579,7 +2579,7 @@ namespace EasyDesktop
     }
 
     // =====================================================================
-    //  Små vinduer
+    //  Small windows
     // =====================================================================
     class Dialog : Form
     {
@@ -2613,11 +2613,11 @@ namespace EasyDesktop
             return t;
         }
 
-        // OK til højre, Fortryd ved siden af
+        // OK on the right, Cancel beside it
         protected void Buttons(string ok, EventHandler click)
         {
             var o = new Btn(ok, click) { Main = true };
-            var c = new Btn(L.T("Fortryd"), null) { DialogResult = DialogResult.Cancel };
+            var c = new Btn(L.T("Cancel"), null) { DialogResult = DialogResult.Cancel };
             int y = ClientSize.Height - o.Height - Ui.U(16);
             o.Location = new Point(ClientSize.Width - o.Width - Ui.U(20), y);
             c.Location = new Point(o.Left - c.Width - Ui.U(8), y);
@@ -2628,18 +2628,18 @@ namespace EasyDesktop
         }
     }
 
-    // Pinkoden til Tilpas: vælg en ny (skrives to gange), eller skriv den for at komme ind
+    // The PIN for the editing view: choose a new one (typed twice), or type it to get in
     class PinDialog : Dialog
     {
         readonly TextBox first, second;
         readonly Label message;
         public string Code { get { return first.Text; } }
 
-        public PinDialog(bool create) : base(L.T("Pinkode"), 380, create ? 280 : 190)
+        public PinDialog(bool create) : base(L.T("PIN"), 380, create ? 280 : 190)
         {
-            Txt(L.T(create ? "Vælg en pinkode på 4-8 tal" : "Skriv pinkoden"), 14);
+            Txt(L.T(create ? "Choose a PIN of 4-8 digits" : "Type the PIN"), 14);
             first = Digits(44);
-            if (create) { Txt(L.T("Skriv den igen"), 104); second = Digits(134); }
+            if (create) { Txt(L.T("Type it again"), 104); second = Digits(134); }
             message = Txt("", create ? 184 : 94);
             Buttons("OK", (s, e) => Check());
         }
@@ -2656,9 +2656,9 @@ namespace EasyDesktop
 
         void Check()
         {
-            string wrong = second == null ? (Store.IsPin(first.Text) ? null : "Pinkoden er forkert")
-                : !Regex.IsMatch(first.Text, "^[0-9]{4,8}$") ? "Den skal være på 4-8 tal"
-                : first.Text != second.Text ? "De to er ikke ens" : null;
+            string wrong = second == null ? (Store.IsPin(first.Text) ? null : "The PIN is wrong")
+                : !Regex.IsMatch(first.Text, "^[0-9]{4,8}$") ? "It must be 4-8 digits"
+                : first.Text != second.Text ? "The two are not the same" : null;
             if (wrong == null) { DialogResult = DialogResult.OK; return; }
             message.Text = L.T(wrong);
             first.Text = "";
@@ -2669,21 +2669,21 @@ namespace EasyDesktop
 
     class HelpDialog : Dialog
     {
-        public HelpDialog() : base(L.T("Hjælp"), 600, 400)
+        public HelpDialog() : base(L.T("Help"), 600, 400)
         {
             var head = Txt("EasyDesktop " + Program.Version, 16);
             head.Font = new Font("Segoe UI", 18f, FontStyle.Bold);
             string v = Updates.Newer;
-            string news = v != null ? L.T("Version {0} er klar. Tryk på Hent version {0}.", v) :
-                Updates.Checked ? L.T("Du har den nyeste version.") : "";
+            string news = v != null ? L.T("Version {0} is ready. Choose Get version {0}.", v) :
+                Updates.Checked ? L.T("You have the newest version.") : "";
             var update = Txt(news, 56);
             update.ForeColor = v != null ? Ui.Accent : Ui.Dim;
-            var text = Txt(L.T("Klik på et felt for at åbne det.\n\nStart forfra lukker de sider, programmet har åbnet, og henter det sidst gemte.\n\nCtrl+Shift+T åbner Tilpas. Her kan du tilføje, rette, flytte og fjerne felter og vælge baggrund og sprog. Slut med Gem og lås.\n\nCtrl+Shift+Q lukker programmet."), news == "" ? 62 : 96);
+            var text = Txt(L.T("Click a tile to open it.\n\nStart over closes the pages the program has opened and brings back what was last saved.\n\nCtrl+Shift+T opens the editing view. There you can add, edit, move and remove tiles and choose background and language. Finish with Save and lock.\n\nCtrl+Shift+Q closes the program."), news == "" ? 62 : 96);
             text.MaximumSize = new Size(ClientSize.Width - Ui.U(40), 2000);
-            int textHeight = TextRenderer.MeasureText(text.Text, text.Font, new Size(text.MaximumSize.Width - Ui.U(8), 0), TextFormatFlags.WordBreak).Height + Ui.U(26);     // en linje ekstra, hvis teksten brydes anderledes på skærmen
+            int textHeight = TextRenderer.MeasureText(text.Text, text.Font, new Size(text.MaximumSize.Width - Ui.U(8), 0), TextFormatFlags.WordBreak).Height + Ui.U(26);     // one extra line in case the text wraps differently on the screen
             text.AutoSize = false;
             text.Size = new Size(text.MaximumSize.Width, textHeight);
-            var ok = new Btn(L.T("Luk"), null) { DialogResult = DialogResult.OK, Main = true };
+            var ok = new Btn(L.T("Close"), null) { DialogResult = DialogResult.OK, Main = true };
             ClientSize = new Size(ClientSize.Width, text.Top + textHeight + ok.Height + Ui.U(24));
             ok.Location = new Point(ClientSize.Width - ok.Width - Ui.U(20), ClientSize.Height - ok.Height - Ui.U(16));
             Controls.Add(ok);
@@ -2698,7 +2698,7 @@ namespace EasyDesktop
         }
     }
 
-    // Et spørgsmål med store knapper under hinanden
+    // A question with big buttons below each other
     class ChoiceDialog : Dialog
     {
         public string Choice;
@@ -2722,14 +2722,14 @@ namespace EasyDesktop
         }
     }
 
-    // Tidligere udgaver af genvejene
+    // Earlier versions of the shortcuts
     class CopyDialog : Dialog
     {
         public List<Shortcut> Result;
 
-        public CopyDialog() : base(L.T("Hent en kopi"), 480, 460)
+        public CopyDialog() : base(L.T("Restore a copy"), 480, 460)
         {
-            Txt(L.T("Vælg en tidligere udgave"), 14);
+            Txt(L.T("Choose an earlier version"), 14);
             var lists = new List<List<Shortcut>>();
             var box = new ListBox { BackColor = Ui.Card, ForeColor = Ui.Txt, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 13f), IntegralHeight = false };
             box.SetBounds(Ui.U(20), Ui.U(48), ClientSize.Width - Ui.U(40), ClientSize.Height - Ui.U(48 + 76));
@@ -2740,7 +2740,7 @@ namespace EasyDesktop
                 if (list == null || !DateTime.TryParseExact(Path.GetFileNameWithoutExtension(file).Substring(8), "yyyy-MM-dd HH.mm.ss",
                     CultureInfo.InvariantCulture, DateTimeStyles.None, out t)) continue;
                 lists.Add(list);
-                box.Items.Add(t.ToString(L.T("d. MMMM yyyy 'kl.' HH:mm"), L.Culture) + L.T(" ({0} genveje)", Shortcut.Flat(list).Count()));
+                box.Items.Add(t.ToString(L.T("d MMMM yyyy, HH:mm"), L.Culture) + L.T(" ({0} shortcuts)", Shortcut.Flat(list).Count()));
             }
             if (box.Items.Count > 0) box.SelectedIndex = 0;
             Controls.Add(box);
@@ -2751,7 +2751,7 @@ namespace EasyDesktop
                 DialogResult = DialogResult.OK;
             };
             box.DoubleClick += pick;
-            Buttons(L.T("Hent"), pick);
+            Buttons(L.T("Restore"), pick);
         }
     }
 
@@ -2761,33 +2761,33 @@ namespace EasyDesktop
         readonly TextBox name, url;
         string icon;
 
-        public EditDialog(Shortcut s) : base(s.Name == "" ? s.IsNews ? L.T("Nyheder eller sport") : L.T("Tilføj hjemmeside") : L.T("Ret genvej"), 640, s.Kind == "web" || s.IsNews ? 250 : 170)
+        public EditDialog(Shortcut s) : base(s.Name == "" ? s.IsNews ? L.T("News or sport") : L.T("Add website") : L.T("Edit shortcut"), 640, s.Kind == "web" || s.IsNews ? 250 : 170)
         {
             item = s;
-            Txt(L.T("Navn"), 14);
+            Txt(L.T("Name"), 14);
             name = Box(s.Name, 42);
             if (s.Kind == "web" || s.IsNews)
             {
-                Txt(s.IsNews ? L.T("Adresse på RSS-feed") : L.T("Adresse, for eksempel dr.dk"), 92);
+                Txt(s.IsNews ? L.T("Address of the RSS feed") : L.T("Address, for example bbc.com"), 92);
                 url = Box(s.Target, 120);
             }
-            Buttons(L.T("Gem"), (o, e) => Save());
+            Buttons(L.T("Save"), (o, e) => Save());
             icon = s.NewIcon;
             if (s.IsNews) return;
-            var pick = new Btn(L.T("Vælg ikon"), null);
-            var normal = new Btn(L.T("Almindeligt ikon"), null);
+            var pick = new Btn(L.T("Choose icon"), null);
+            var normal = new Btn(L.T("Default icon"), null);
             pick.Click += (o, e) =>
             {
-                using (var f = new OpenFileDialog { Title = L.T("Vælg et ikon"), Filter = L.T("Ikoner og billeder") + "|*.png;*.ico;*.jpg;*.jpeg" })
+                using (var f = new OpenFileDialog { Title = L.T("Choose an icon"), Filter = L.T("Icons and pictures") + "|*.png;*.ico;*.jpg;*.jpeg" })
                 {
                     if (f.ShowDialog(this) != DialogResult.OK) return;
                     try { using (OwnIcon.Load(f.FileName)) { } }
-                    catch { MessageBox.Show(this, L.T("Filen kan ikke bruges som ikon."), "EasyDesktop"); return; }
+                    catch { MessageBox.Show(this, L.T("The file cannot be used as an icon."), "EasyDesktop"); return; }
                     icon = f.FileName;
-                    pick.Text = L.T("Ikon valgt");
+                    pick.Text = L.T("Icon chosen");
                 }
             };
-            normal.Click += (o, e) => { icon = ""; pick.Text = L.T("Vælg ikon"); normal.Text = L.T("Almindeligt valgt"); };
+            normal.Click += (o, e) => { icon = ""; pick.Text = L.T("Choose icon"); normal.Text = L.T("Default chosen"); };
             pick.Location = new Point(Ui.U(20), ClientSize.Height - pick.Height - Ui.U(16));
             normal.Location = new Point(pick.Right + Ui.U(8), pick.Top);
             Controls.Add(pick);
@@ -2804,14 +2804,14 @@ namespace EasyDesktop
                 Uri u;
                 if (!Uri.TryCreate(target, UriKind.Absolute, out u) || (u.Scheme != "http" && u.Scheme != "https") || u.Host.IndexOf('.') < 0)
                 {
-                    MessageBox.Show(this, L.T("Adressen ser ikke rigtig ud. Skriv for eksempel dr.dk"), "EasyDesktop");
+                    MessageBox.Show(this, L.T("The address does not look right. Type for example bbc.com"), "EasyDesktop");
                     url.Focus();
                     return;
                 }
                 if (n == "") n = u.Host.StartsWith("www.") ? u.Host.Substring(4) : u.Host;
             }
             if (n == "") { name.Focus(); return; }
-            // Ikonet hører til navnet, så det følger med, når feltet omdøbes
+            // The icon belongs to the name, so it follows when the tile is renamed
             if (icon == null && item.Name != "" && n != item.Name) icon = OwnIcon.Find(item.Name);
             item.NewIcon = icon;
             item.Name = n;
@@ -2820,17 +2820,17 @@ namespace EasyDesktop
         }
     }
 
-    // Navn på en gruppe og hvilke genveje, der ligger i den
+    // Name of a group and which shortcuts are in it
     class GroupDialog : Dialog
     {
         public string GroupName;
         public readonly List<Shortcut> Chosen = new List<Shortcut>();
 
-        public GroupDialog(Shortcut g, List<Shortcut> all) : base(g == null ? L.T("Saml favoritter i ét felt") : L.T("Ret samlet felt"), 560, 640)
+        public GroupDialog(Shortcut g, List<Shortcut> all) : base(g == null ? L.T("Collect favourites in one tile") : L.T("Edit collected tile"), 560, 640)
         {
-            Txt(L.T("Navn"), 14);
-            var name = Box(g == null ? L.T("Favoritter") : g.Name, 42);
-            Txt(L.T("Sæt flueben ved op til {0}", Shortcut.MaxChildren), 92);
+            Txt(L.T("Name"), 14);
+            var name = Box(g == null ? L.T("Favourites") : g.Name, 42);
+            Txt(L.T("Tick up to {0}", Shortcut.MaxChildren), 92);
             var list = new CheckedListBox
             {
                 BackColor = Ui.Card, ForeColor = Ui.Txt, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 13f),
@@ -2843,20 +2843,20 @@ namespace EasyDesktop
                 if (e.NewValue == CheckState.Checked && list.CheckedIndices.Count >= Shortcut.MaxChildren) e.NewValue = CheckState.Unchecked;
             };
             Controls.Add(list);
-            // Nye sider kan lægges direkte i feltet uden først at stå på tavlen
-            var add = new Btn(L.T("Ny hjemmeside"), (s, e) =>
+            // New sites can be put directly into the tile without being on the board first
+            var add = new Btn(L.T("New website"), (s, e) =>
             {
-                if (list.CheckedIndices.Count >= Shortcut.MaxChildren) { MessageBox.Show(this, L.T("Der er ikke plads til flere."), "EasyDesktop"); return; }
+                if (list.CheckedIndices.Count >= Shortcut.MaxChildren) { MessageBox.Show(this, L.T("There is no room for more."), "EasyDesktop"); return; }
                 var n = new Shortcut("web", "", "");
                 using (var d = new EditDialog(n))
                     if (d.ShowDialog(this) == DialogResult.OK) { all.Add(n); list.Items.Add(n.Name, true); }
             });
             add.Location = new Point(Ui.U(20), ClientSize.Height - add.Height - Ui.U(16));
             Controls.Add(add);
-            Buttons(L.T("Gem"), (s, e) =>
+            Buttons(L.T("Save"), (s, e) =>
             {
                 if (name.Text.Trim() == "") { name.Focus(); return; }
-                if (list.CheckedIndices.Count < 2) { MessageBox.Show(this, L.T("Vælg mindst to."), "EasyDesktop"); return; }
+                if (list.CheckedIndices.Count < 2) { MessageBox.Show(this, L.T("Choose at least two."), "EasyDesktop"); return; }
                 GroupName = name.Text.Trim();
                 foreach (int i in list.CheckedIndices) Chosen.Add(all[i]);
                 DialogResult = DialogResult.OK;
@@ -2864,7 +2864,7 @@ namespace EasyDesktop
         }
     }
 
-    // Alle programmer fra Start-menuen
+    // All programs from the Start menu
     class AppDialog : Dialog
     {
         public Shortcut Result;
@@ -2873,9 +2873,9 @@ namespace EasyDesktop
         readonly ListBox list;
         readonly TextBox search;
 
-        public AppDialog() : base(L.T("Vælg program"), 480, 560)
+        public AppDialog() : base(L.T("Choose a program"), 480, 560)
         {
-            Txt(L.T("Søg"), 14);
+            Txt(L.T("Search"), 14);
             search = Box("", 42);
             list = new ListBox { BackColor = Ui.Card, ForeColor = Ui.Txt, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 13f), IntegralHeight = false };
             list.SetBounds(Ui.U(20), Ui.U(86), ClientSize.Width - Ui.U(40), ClientSize.Height - Ui.U(86 + 76));
@@ -2887,10 +2887,10 @@ namespace EasyDesktop
                 if (e.KeyCode == Keys.Down && list.SelectedIndex < list.Items.Count - 1) { list.SelectedIndex++; e.Handled = true; }
                 if (e.KeyCode == Keys.Up && list.SelectedIndex > 0) { list.SelectedIndex--; e.Handled = true; }
             };
-            Buttons(L.T("Tilføj"), (s, e) => Pick());
+            Buttons(L.T("Add"), (s, e) => Pick());
             Cursor.Current = Cursors.WaitCursor;
             try { Read(); }
-            catch (Exception ex) { list.Items.Add(L.T("Listen kunne ikke hentes: ") + ex.Message); return; }
+            catch (Exception ex) { list.Items.Add(L.T("The list could not be loaded: ") + ex.Message); return; }
             Fill();
         }
 

@@ -1,39 +1,40 @@
 # EasyDesktop
 
-Fuldskærms-startside til Windows 11 med store genveje, hvor intet kan flyttes eller slettes ved et uheld. Bygget efter samme mønster som club-launcher.
+Full-screen start page for Windows 11 with big shortcuts, where nothing can be moved or deleted by accident.
 
-## Vigtigst
+## Most important
 
-- **Intet må kunne ændres ved et uheld.** Alt, der ændrer noget, hører til i Tilpas (Ctrl+Shift+T). Genveje og ikoner gemmes først ved "Gem og lås".
-- `main` skal altid kunne bygges: `Opdater.bat` henter den direkte til brugernes pc'er.
-- Repoet er beregnet til at være offentligt: ingen private billeder, navne, adresser eller nøgler.
+- **Nothing may be changed by accident.** Anything that changes something belongs in the editing view (Ctrl+Shift+T). Shortcuts and icons are saved only by "Save and lock".
+- `main` must always build: `Update.bat` downloads it directly to users' PCs.
+- The repo is public: no private pictures, names, addresses or keys.
+- **Everything in the repo is in English:** code, comments, file names, commit messages and documentation. Danish and German belong only in the translation files.
 
-## Kode
+## Code
 
-- Én kildefil, `EasyDesktop.cs` (WinForms, UTF-8 med BOM), bygget med `Byg.bat` og Windows' egen csc.exe. **Kun C# 5** (ingen `$""`, `?.`, `nameof`), ingen NuGet.
-- Mål i pixel skrives med `Ui.U(...)`, så de passer til skærmens skalering.
-- Kommentarer på dansk.
+- One source file, `EasyDesktop.cs` (WinForms, UTF-8 with BOM), built by `Build.bat` with Windows' own csc.exe. **C# 5 only** (no `$""`, `?.`, `nameof`), no NuGet.
+- Pixel sizes are written with `Ui.U(...)`, so they follow the scaling of the screen.
 
-## Tekster og sprog
+## Texts and languages
 
-- Alle synlige tekster skrives på dansk med `L.T("...")`. Den danske tekst er nøglen i `sprog/en.txt` og `sprog/de.txt` (`dansk => oversættelse`).
-- Nye eller ændrede tekster skal rettes i **alle** sprogfiler. Indsatte værdier skrives som `{0}`.
-- Feltnavnet "Internet" har en særlig betydning (browserens ikon) og skal hedde det samme på alle sprog.
+- All visible texts are written in English with `L.T("...")`. The English text is the key in `languages/da.txt` and `languages/de.txt` (`English => translation`).
+- New or changed texts must be corrected in **all** language files. Inserted values are written as `{0}`.
+- The tile name "Internet" has a special meaning (the browser's icon) and must be the same in all languages.
 
 ## Version
 
-- Hæv versionen ved hver ændring, tre steder: `Program.Version`, `AssemblyVersion` og `AssemblyFileVersion`. Rettelser: 1.5.0 → 1.5.1. Nyt: 1.5.x → 1.6.0.
-- Programmet finder nye versioner ved at læse `const string Version` i `EasyDesktop.cs` på `main`, så linjens form må ikke ændres.
-- `.github/workflows/byg.yml` bygger exe-filen og laver en release, når `Version` er ny. Ændres valgene til csc i `Byg.bat`, skal de også ændres der.
-- Commit-beskeden starter med versionen. Ret både `README.md` (engelsk) og `README.da.md`, når noget virker anderledes.
+- Raise the version with every change, in three places: `Program.Version`, `AssemblyVersion` and `AssemblyFileVersion`. Fixes: 1.5.0 → 1.5.1. New features: 1.5.x → 1.6.0.
+- The program finds new versions by reading `const string Version` in `EasyDesktop.cs` on `main`, so the form of that line must not change.
+- `.github/workflows/build.yml` builds the exe and makes a release when `Version` is new. If the csc options in `Build.bat` change, change them there too.
+- PCs with a version before 1.13 update with their old `Opdater.bat` and `Byg.bat`, which use the same source file, icon and csc options.
+- The commit message starts with the version. Update `README.md` when something works differently.
 
-## Data på pc'en
+## Data on the PC
 
-`%AppData%\EasyDesktop`: `genveje.txt` (type, navn, mål adskilt af tab; et fjerde felt betyder, at linjen hører til gruppen ovenover), `indstillinger.txt`, `Kopier`, `Baggrunde`, `Ikoner`, `Logoer` og `Steder` (billeder fra Windows-spotlight; Microsofts tjeneste er ikke dokumenteret og kan ændre sig). Nye udgaver skal kunne læse gamle filer. Backup er en zip med de samme filer og mapper (uden `Kopier` og `Logoer`).
+`%AppData%\EasyDesktop`: `genveje.txt` (type, name, target separated by tabs; a fourth field means that the line belongs to the group above it), `indstillinger.txt` (settings), `pin.txt`, and the folders `Kopier` (copies), `Baggrunde` (backgrounds), `Ikoner` (icons), `Genveje` (shortcut files), `Logoer` (logos) and `Steder` (Windows spotlight pictures; Microsoft's service is not documented and may change). The names and the words inside the files are Danish because existing installations and backups use them, so **do not rename them**. New versions must be able to read old files. A backup is a zip with the same files and folders (without `pin.txt`, `Kopier` and `Logoer`).
 
-## Webudgaven (`web`)
+## Web version (`web`)
 
-- Almindelig HTML, CSS og JavaScript uden byggetrin i `web/public`; små hjælpere i `web/functions/api` (Cloudflare Pages Functions) henter nyheder, steder og logoer.
-- Samme format som Windows-udgaven: `genveje.txt` og backup-zip skal kunne flyttes begge veje. Ændres formatet det ene sted, skal det også ændres det andet.
-- Tekster skrives med `T('dansk')` og oversættes i `web/public/sprog.js`. Egen version i `VERSION` i `app.js`.
-- Tekst fra brugere og feeds sættes kun ind med `textContent`, og adresser skal gennem `sikker()` eller `offentlig()`.
+- Plain HTML, CSS and JavaScript without a build step in `web/public`; small helpers in `web/functions/api` (Cloudflare Pages Functions) fetch news, places and logos.
+- Same format as the Windows version: `genveje.txt` and the backup zip must work both ways. If the format changes in one place, change it in the other too.
+- Texts are written with `T('English')` and translated in `web/public/languages.js`. It has its own version in `VERSION` in `app.js`.
+- Text from users and feeds is inserted only with `textContent`, and addresses must go through `safe()` or `publicUrl()`.

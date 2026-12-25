@@ -1,14 +1,12 @@
 # EasyDesktop
 
-*[Dansk](README.da.md)*
-
 A calm full-screen start page for Windows 11 with a few big shortcuts. You decide what is on the screen, and it stays that way: every tile is locked in daily use, so nothing is moved or deleted by accident.
 
-![EasyDesktop in daily use](billeder/daily.png)
+![EasyDesktop in daily use](images/daily.png)
 
 | Favourites opened | Name of the place and read more | Editing view |
 |---|---|---|
-| ![Favourites opened](billeder/favourites.png) | ![Name of the place and read more](billeder/places.png) | ![Editing view](billeder/editing.png) |
+| ![Favourites opened](images/favourites.png) | ![Name of the place and read more](images/places.png) | ![Editing view](images/editing.png) |
 
 *The background, icons and headlines are examples made for these pictures.*
 
@@ -23,13 +21,13 @@ A calm full-screen start page for Windows 11 with a few big shortcuts. You decid
 - **The pictures Windows uses:** the places around the world from Windows spotlight, with the name of the place and a link to read more
 - **A whole folder of pictures**, shown as a collage of 10 at a time
 - **Windows updates:** the button for turning off says **Update and turn off** when Windows has an update ready
-- **Languages:** Danish, English and German
+- **Languages:** English, Danish and German
 
 ## Install
 
 1. Choose **Code → Download ZIP** on this page. Right-click the ZIP file, choose **Properties**, and tick **Unblock** if it is shown.
 2. Unpack it to a permanent folder, for example `C:\EasyDesktop`.
-3. Double-click `Byg.bat` ("build"). It uses the C# compiler that comes with Windows, so nothing else is needed. It also puts a shortcut on the desktop.
+3. Double-click `Build.bat`. It uses the C# compiler that comes with Windows, so nothing else is needed. It also puts a shortcut on the desktop.
 
 The first time, the program opens in the editing view. Set up the tiles and choose **Save and lock**.
 
@@ -48,11 +46,11 @@ The **?** button in the editing view shows help and the version.
 ## Good to know
 
 - **Favourites:** Choose **Add → Favourites together in one tile**. A click shows them large in the middle of the screen, up to 4 x 4. You can make several, for example News, Sport and Bank.
-- **Icons:** The tile named **Internet** shows the browser's icon, and the mail tile opens the installed Outlook (Gmail if there is none). Other websites fetch their own logo from the site. You can choose another icon with **Edit → Choose icon**, or put for example `internet.png` in a folder called `ikoner` next to the program.
+- **Icons:** The tile named **Internet** shows the browser's icon, and the mail tile opens the installed Outlook (Gmail if there is none). Other websites fetch their own logo from the site. You can choose another icon with **Edit → Choose icon**, or put for example `internet.png` in a folder called `icons` next to the program.
 - **Background from a folder:** Choose **Background → Choose a folder of pictures**. The program makes a collage of 10 pictures at a time, subfolders included, and takes the next 10 every 15 minutes, or when you press **Next pictures** at the top. The pictures are shuffled, but all are shown before the first ones return. The pictures stay in the folder, so they are not part of a backup.
 - **Places around the world:** The Windows spotlight pictures with the name of the place. A click opens a page where you can read more. They are fetched from Microsoft, change every 15 minutes and are also shown without a connection.
 - **Background:** With several pictures, the program always begins with the first by file name.
-- **Updates:** The program looks for a new version here on GitHub shortly after start and every six hours. If there is one, the button for it is highlighted in the editing view, so daily use is never disturbed. You install it yourself with **Get version** in the editing view, or by running `Opdater.bat`. Your shortcuts are not touched.
+- **Updates:** The program looks for a new version here on GitHub shortly after start and every six hours. If there is one, the button for it is highlighted in the editing view, so daily use is never disturbed. You install it yourself with **Get version** in the editing view, or by running `Update.bat`. Your shortcuts are not touched.
 - **PIN:** Choose **PIN** in the editing view, and then **Save and lock**. After that, Ctrl+Shift+T and Ctrl+Shift+Q ask for the PIN. **Turn off** always works without it. If you forget it, delete `pin.txt` in `%AppData%\EasyDesktop` and start the program again. It keeps curious fingers out, but is not real security.
 - **Backup:** The button in the editing view saves everything in one ZIP file, which can also be restored on another PC. It can also bring back an earlier version or open the folder with the files.
 - **Your data** is in `%AppData%\EasyDesktop` and is not sent anywhere.
@@ -86,4 +84,4 @@ The folder `web` holds a version that runs in the browser. It suits PCs where Sm
 
 ## Translate it
 
-The translations are plain text files in the folder `sprog`. Copy `en.txt` to for example `sv.txt` and translate the text to the right of `=>`. The first line, `Dansk`, is the name of the language.
+The translations are plain text files in the folder `languages`. Copy `de.txt` to for example `sv.txt` and translate the text to the right of `=>`. The first line, `English`, is the name of the language.

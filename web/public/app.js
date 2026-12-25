@@ -1,413 +1,414 @@
-// EasyDesktop på nettet - store genveje, låst til daglig. Følger Windows-udgaven (EasyDesktop.cs) og læser de samme backup-filer.
-// Teksterne er på dansk og er samtidig nøglen til oversættelserne i sprog.js.
+// EasyDesktop on the web - big shortcuts, locked in daily use. Follows the Windows version (EasyDesktop.cs) and reads the same backup files.
+// The texts are in English and are also the keys to the translations in languages.js.
 'use strict';
-const VERSION = '1.1.0', MAX = 16;
+const VERSION = '1.2.0', MAX = 16;
 const $ = q => document.querySelector(q);
-const el = (tag, o = {}, ...børn) => { const e = Object.assign(document.createElement(tag), o); e.append(...børn); return e; };
-const knap = (tekst, klik, klasse = '') => el('button', { type: 'button', textContent: tekst, onclick: klik, className: klasse });
+const el = (tag, o = {}, ...children) => { const e = Object.assign(document.createElement(tag), o); e.append(...children); return e; };
+const button = (text, click, cls = '') => el('button', { type: 'button', textContent: text, onclick: click, className: cls });
 
-let ind = { sprog: '', størrelse: 1, mørk: false, baggrund: 'billeder' };
-let felter = [], retter = false, vinduer = new Map(), nyheder = {}, billedStart = Date.now(), billedNøgle = '', ikoner = {};
+let settings = { language: '', size: 1, dark: false, background: 'pictures' };
+let tiles = [], editing = false, windows = new Map(), news = {}, pictureStart = Date.now(), pictureKey = '', icons = {};
 
-// ---------- sprog ----------
-let kode = 'da';
-const T = (s, v) => ((kode !== 'da' && SPROG[kode][s]) || s).replace('{0}', v ?? '');
-function brugSprog() {
+// ---------- language ----------
+let lang = 'en';
+const T = (s, v) => ((lang !== 'en' && LANGUAGES[lang][s]) || s).replace('{0}', v ?? '');
+function useLanguage() {
   const w = navigator.language.slice(0, 2);
-  kode = ind.sprog || (w === 'da' || SPROG[w] ? w : 'en');
-  document.documentElement.lang = kode;
+  lang = settings.language || (LANGUAGES[w] ? w : 'en');
+  document.documentElement.lang = lang;
 }
 
-// ---------- lager: genveje i localStorage, billeder og ikoner i IndexedDB ----------
-const gem = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
-const hent = k => { try { return localStorage.getItem(k); } catch { return null; } };
-const db = new Promise((ok, fejl) => {
+// ---------- storage: shortcuts in localStorage, pictures and icons in IndexedDB ----------
+const save = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
+const load = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const db = new Promise((ok, fail) => {
   const r = indexedDB.open('easydesktop', 1);
-  r.onupgradeneeded = () => { r.result.createObjectStore('billeder'); r.result.createObjectStore('ikoner'); };
-  r.onsuccess = () => ok(r.result); r.onerror = () => fejl(r.error);
+  r.onupgradeneeded = () => { r.result.createObjectStore('pictures'); r.result.createObjectStore('icons'); };
+  r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error);
 });
-async function lager(navn, måde, gør) {
-  const t = (await db).transaction(navn, måde), s = t.objectStore(navn), r = gør(s);
-  return new Promise((ok, fejl) => { t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => fejl(t.error); });
+async function store(name, mode, action) {
+  const t = (await db).transaction(name, mode), s = t.objectStore(name), r = action(s);
+  return new Promise((ok, fail) => { t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => fail(t.error); });
 }
-async function alle(navn) {
-  try { const n = await lager(navn, 'readonly', s => s.getAllKeys()), v = await lager(navn, 'readonly', s => s.getAll()); return n.map((k, i) => [k, v[i]]); }
+async function all(name) {
+  try { const n = await store(name, 'readonly', s => s.getAllKeys()), v = await store(name, 'readonly', s => s.getAll()); return n.map((k, i) => [k, v[i]]); }
   catch { return []; }
 }
-async function erstat(navn, par) { await lager(navn, 'readwrite', s => { s.clear(); par.forEach(([k, v]) => s.put(v, k)); }); }
+async function replaceStore(name, pairs) { await store(name, 'readwrite', s => { s.clear(); pairs.forEach(([k, v]) => s.put(v, k)); }); }
 
-// Samme format som genveje.txt i Windows-udgaven
-const ren = s => String(s).replace(/\s+/g, ' ').trim();
-const skriv = l => ['# EasyDesktop', ...l.flatMap(f => [[f.type, ren(f.navn), ren(f.mål)].join('\t'), ...(f.børn || []).map(b => [b.type, ren(b.navn), ren(b.mål), 'i gruppen'].join('\t'))]), '# slut'].join('\r\n') + '\r\n';
-function læs(tekst) {
-  const l = String(tekst || '').replace(/^\ufeff/, '').trim().split(/\r?\n/);
+// Same format as genveje.txt in the Windows version
+const KINDS = { gruppe: 'group', nyheder: 'news' }, kindOut = t => Object.keys(KINDS).find(k => KINDS[k] === t) || t;     // in the file they have Danish names
+const clean = s => String(s).replace(/\s+/g, ' ').trim();
+const write = l => ['# EasyDesktop', ...l.flatMap(f => [[kindOut(f.type), clean(f.name), clean(f.target)].join('\t'), ...(f.children || []).map(b => [kindOut(b.type), clean(b.name), clean(b.target), 'i gruppen'].join('\t'))]), '# slut'].join('\r\n') + '\r\n';
+function read(text) {
+  const l = String(text || '').replace(/^\ufeff/, '').trim().split(/\r?\n/);
   if (l[0] !== '# EasyDesktop' || l[l.length - 1] !== '# slut') return null;
-  const ud = [];
-  for (const linje of l) {
-    const p = linje.split('\t');
+  const out = [];
+  for (const line of l) {
+    const p = line.split('\t');
     if (p.length < 3 || p.length > 4) continue;
-    const f = { type: p[0], navn: p[1], mål: p[2] }, sidst = ud[ud.length - 1];
-    if (f.type === 'gruppe') f.børn = [];
-    if (p.length === 4 && !f.børn && sidst && sidst.børn) sidst.børn.push(f); else ud.push(f);
+    const f = { type: KINDS[p[0]] || p[0], name: p[1], target: p[2] }, last = out[out.length - 1];
+    if (f.type === 'group') f.children = [];
+    if (p.length === 4 && !f.children && last && last.children) last.children.push(f); else out.push(f);
   }
-  return ud;
+  return out;
 }
-const kopier = () => { try { return JSON.parse(hent('kopier')) || []; } catch { return []; } };
-function hentAlt() {
-  try { Object.assign(ind, { sprog: '', størrelse: 1, mørk: false, baggrund: 'billeder' }, JSON.parse(hent('indstillinger') || '{}')); } catch { }
-  brugSprog();
-  felter = læs(hent('genveje')) || kopier().map(k => læs(k.liste)).find(Boolean) || [
-    { type: 'web', navn: 'Internet', mål: kode === 'da' ? 'https://www.google.dk' : 'https://www.google.com' },
-    { type: 'mail', navn: T('Mail'), mål: 'outlook' }];
+const copies = () => { try { return JSON.parse(load('copies')) || []; } catch { return []; } };
+function loadAll() {
+  try { Object.assign(settings, { language: '', size: 1, dark: false, background: 'pictures' }, JSON.parse(load('settings') || '{}')); } catch { }
+  useLanguage();
+  tiles = read(load('shortcuts')) || copies().map(k => read(k.list)).find(Boolean) || [
+    { type: 'web', name: 'Internet', target: lang === 'da' ? 'https://www.google.dk' : 'https://www.google.com' },
+    { type: 'mail', name: T('Mail'), target: 'outlook' }];
 }
-const flade = l => l.flatMap(f => f.børn || [f]);
-async function gemAlt() {
-  const nye = flade(felter).filter(f => f.nytIkon !== undefined);
-  if (nye.length) await lager('ikoner', 'readwrite', s => nye.forEach(f => f.nytIkon ? s.put(f.nytIkon, f.navn.toLowerCase()) : s.delete(f.navn.toLowerCase())));
-  nye.forEach(f => delete f.nytIkon);
-  await hentIkoner();
-  const liste = skriv(felter), k = kopier();
-  if (!k[0] || k[0].liste !== liste) gem('kopier', JSON.stringify([{ tid: Date.now(), liste }, ...k].slice(0, 30)));
-  if (!gem('genveje', liste) || !gem('indstillinger', JSON.stringify(ind))) throw new Error();
+const flat = l => l.flatMap(f => f.children || [f]);
+async function saveAll() {
+  const fresh = flat(tiles).filter(f => f.newIcon !== undefined);
+  if (fresh.length) await store('icons', 'readwrite', s => fresh.forEach(f => f.newIcon ? s.put(f.newIcon, f.name.toLowerCase()) : s.delete(f.name.toLowerCase())));
+  fresh.forEach(f => delete f.newIcon);
+  await loadIcons();
+  const list = write(tiles), k = copies();
+  if (!k[0] || k[0].list !== list) save('copies', JSON.stringify([{ time: Date.now(), list }, ...k].slice(0, 30)));
+  if (!save('shortcuts', list) || !save('settings', JSON.stringify(settings))) throw new Error();
 }
-async function hentIkoner() {
-  Object.values(ikoner).forEach(URL.revokeObjectURL); ikoner = {};
-  for (const [k, b] of await alle('ikoner')) ikoner[k] = URL.createObjectURL(b);
+async function loadIcons() {
+  Object.values(icons).forEach(URL.revokeObjectURL); icons = {};
+  for (const [k, b] of await all('icons')) icons[k] = URL.createObjectURL(b);
 }
 
-// ---------- åbne sider ----------
-const kanÅbne = f => f.type === 'web' || f.type === 'mail' || f.type === 'gruppe' || f.type === 'nyheder';
-const mobil = matchMedia('(pointer:coarse)').matches;
-function sikker(u) { try { const a = new URL(u); return a.protocol === 'https:' || a.protocol === 'http:' ? a.href : null; } catch { return null; } }
-let sidst = 0;
-function åbn(f) {
-  if (Date.now() - sidst < 1200) return;      // et dobbeltklik må ikke åbne to gange
-  sidst = Date.now();
-  const url = sikker(f.type === 'mail' ? 'https://mail.google.com' : f.mål);
+// ---------- opening pages ----------
+const canOpen = f => f.type === 'web' || f.type === 'mail' || f.type === 'group' || f.type === 'news';
+const mobile = matchMedia('(pointer:coarse)').matches;
+function safe(u) { try { const a = new URL(u); return a.protocol === 'https:' || a.protocol === 'http:' ? a.href : null; } catch { return null; } }
+let last = 0;
+function openTile(f) {
+  if (Date.now() - last < 1200) return;      // a double-click must not open two
+  last = Date.now();
+  const url = safe(f.type === 'mail' ? 'https://mail.google.com' : f.target);
   if (!url) return;
-  if (mobil) { window.open(url, '_blank', 'noopener'); return; }
-  const før = vinduer.get(url);
-  if (før && !før.closed) { før.focus(); return; }
-  // Eget vindue uden faner. Siden får ikke adgang til EasyDesktop (opener); til gengæld kan vi heller ikke lukke den.
+  if (mobile) { window.open(url, '_blank', 'noopener'); return; }
+  const before = windows.get(url);
+  if (before && !before.closed) { before.focus(); return; }
+  // Its own window without tabs. The page gets no access to EasyDesktop (opener); in return we cannot close it either.
   const w = window.open('about:blank', '_blank', `popup,left=0,top=0,width=${screen.availWidth},height=${screen.availHeight}`);
-  if (!w) { besked(T('Browseren blokerede vinduet. Tillad pop op-vinduer for denne side.')); return; }
-  w.opener = null; w.location.replace(url); vinduer.set(url, w);
+  if (!w) { tell(T('The browser blocked the window. Allow pop-ups for this page.')); return; }
+  w.opener = null; w.location.replace(url); windows.set(url, w);
 }
 
-// ---------- tegn ----------
-const farver = ['#005cb8', '#be3a26', '#167a4c', '#7c42a8', '#b05800', '#007684'];
-const tegn = {
-  net: '<circle cx="50" cy="50" r="38"/><ellipse cx="50" cy="50" rx="17" ry="38"/><path d="M12 50h76M18 31h64M18 69h64"/>',
+// ---------- drawing ----------
+const colours = ['#005cb8', '#be3a26', '#167a4c', '#7c42a8', '#b05800', '#007684'];
+const glyphs = {
+  globe: '<circle cx="50" cy="50" r="38"/><ellipse cx="50" cy="50" rx="17" ry="38"/><path d="M12 50h76M18 31h64M18 69h64"/>',
   mail: '<rect x="12" y="24" width="76" height="52" rx="7"/><path d="M14 29l36 28 36-28"/>'
 };
-function ikon(f) {
-  const eget = f.nytIkon ? URL.createObjectURL(f.nytIkon) : f.nytIkon === null ? null : ikoner[f.navn.toLowerCase()];
-  if (eget) return el('img', { className: 'ikon', src: eget, alt: '' });
-  const t = f.type === 'mail' ? 'mail' : f.navn === 'Internet' ? 'net' : null;
-  if (t) { const d = el('div', { className: 'ikon' }); d.innerHTML = `<svg viewBox="0 0 100 100" fill="none" stroke="var(--accent)" stroke-width="6" stroke-linejoin="round" width="100%" height="100%">${tegn[t]}</svg>`; return d; }
-  const b = el('div', { className: 'ikon bogstav', textContent: (f.navn[0] || '?').toUpperCase() });
-  b.style.background = farver[[...f.mål].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 0) % 6];
-  const u = sikker(f.mål);
+function icon(f) {
+  const own = f.newIcon ? URL.createObjectURL(f.newIcon) : f.newIcon === null ? null : icons[f.name.toLowerCase()];
+  if (own) return el('img', { className: 'icon', src: own, alt: '' });
+  const t = f.type === 'mail' ? 'mail' : f.name === 'Internet' ? 'globe' : null;
+  if (t) { const d = el('div', { className: 'icon' }); d.innerHTML = `<svg viewBox="0 0 100 100" fill="none" stroke="var(--accent)" stroke-width="6" stroke-linejoin="round" width="100%" height="100%">${glyphs[t]}</svg>`; return d; }
+  const b = el('div', { className: 'icon letter', textContent: (f.name[0] || '?').toUpperCase() });
+  b.style.background = colours[[...f.target].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 0) % 6];
+  const u = safe(f.target);
   if (u && location.protocol.startsWith('http')) {
-    const i = new Image(); i.className = 'ikon'; i.alt = ''; i.referrerPolicy = 'no-referrer';
+    const i = new Image(); i.className = 'icon'; i.alt = ''; i.referrerPolicy = 'no-referrer';
     i.onload = () => { if (i.naturalWidth >= 32) b.replaceWith(i); };
-    i.src = 'api/ikon?side=' + encodeURIComponent(new URL(u).origin);
+    i.src = 'api/icon?site=' + encodeURIComponent(new URL(u).origin);
   }
   return b;
 }
-function felt(f, klik) {
-  const d = el('div', { className: 'felt', tabIndex: 0, onclick: klik, onkeydown: e => { if (e.key === 'Enter' && e.target === d) klik(e); } });
-  d.setAttribute('role', 'button'); d.setAttribute('aria-label', f.navn);
-  if (f.type === 'nyheder') {
-    d.classList.add('bred', 'nyt'); d.append(el('h2', { textContent: f.navn }));
-    const n = nyheder[f.mål];
-    if (Array.isArray(n) && n.length) n.slice(0, 3).forEach(x => d.append(el('p', {}, el('span', { textContent: x.titel }))));
-    else d.append(el('p', { textContent: T(n === null ? 'Nyhederne kunne ikke hentes' : 'Henter…') }));
-  } else if (f.børn) {
-    const b = f.børn.filter(kanÅbne), m = el('div', { className: 'mini' }, ...b.map(ikon));
+function tile(f, click) {
+  const d = el('div', { className: 'tile', tabIndex: 0, onclick: click, onkeydown: e => { if (e.key === 'Enter' && e.target === d) click(e); } });
+  d.setAttribute('role', 'button'); d.setAttribute('aria-label', f.name);
+  if (f.type === 'news') {
+    d.classList.add('wide', 'headlines'); d.append(el('h2', { textContent: f.name }));
+    const n = news[f.target];
+    if (Array.isArray(n) && n.length) n.slice(0, 3).forEach(x => d.append(el('p', {}, el('span', { textContent: x.title }))));
+    else d.append(el('p', { textContent: T(n === null ? 'The news could not be loaded' : 'Loading…') }));
+  } else if (f.children) {
+    const b = f.children.filter(canOpen), m = el('div', { className: 'mini' }, ...b.map(icon));
     m.style.gridTemplateColumns = `repeat(${b.length <= 4 ? 2 : Math.ceil(b.length / 2)},auto)`;
-    m.style.setProperty('--ikon2', b.length <= 4 ? 'calc((var(--ikon) + 22px)/2)' : 'min(calc((var(--ikon) + 22px)/2), 44px)');
-    if (b.length > 8) d.classList.add('bred');
-    d.append(m, f.navn);
-  } else d.append(ikon(f), f.navn);
+    m.style.setProperty('--icon2', b.length <= 4 ? 'calc((var(--icon) + 22px)/2)' : 'min(calc((var(--icon) + 22px)/2), 44px)');
+    if (b.length > 8) d.classList.add('wide');
+    d.append(m, f.name);
+  } else d.append(icon(f), f.name);
   return d;
 }
-function vis() {
+function render() {
   const r = document.documentElement;
-  r.className = [['lille', '', 'stor'][ind.størrelse], ind.mørk ? 'moerk' : ''].join(' ').trim();
-  const videre = ind.baggrund === 'billeder' ? '' : knap(T(ind.baggrund === 'steder' ? 'Næste billede' : 'Næste billeder'), næste);
-  $('#knapper').replaceChildren(...(retter
-    ? [videre, knap('?', hjælp), knap(T('Fortryd alt'), async () => { if (await spørg(T('Gå tilbage til det, der sidst blev gemt?'))) forfra(); }), knap(T('Gem og lås'), lås, 'vigtig')]
-    : [videre, document.fullscreenEnabled && !mobil ? knap(T('Fuld skærm'), () => document.fullscreenElement ? document.exitFullscreen() : r.requestFullscreen()) : '', knap(T('Start forfra'), forfra)]).filter(Boolean));
-  const t = $('#tilpas'); t.hidden = !retter;
-  if (retter) t.replaceChildren(
-    knap(T(['Størrelse: Lille', 'Størrelse: Mellem', 'Størrelse: Stor'][ind.størrelse]), () => { ind.størrelse = (ind.størrelse + 1) % 3; vis(); }),
-    knap(T(ind.mørk ? 'Udseende: Mørkt' : 'Udseende: Lyst'), () => { ind.mørk = !ind.mørk; vis(); }),
-    knap(T('Baggrund'), vælgBaggrund), knap(T('Sprog: {0}', kode === 'da' ? 'Dansk' : SPROG[kode].Dansk), vælgSprog), knap(T('Backup'), backup),
-    el('p', { textContent: T('Hold uret nede i tre sekunder for at åbne Tilpas igen.') + '  Version ' + VERSION }));
-  const liste = $('#felter'); liste.replaceChildren();
-  felter.forEach((f, i) => {
-    if (!retter) { if (kanÅbne(f)) liste.append(felt(f, () => f.børn ? visGruppe(f) : f.type === 'nyheder' ? visNyheder(f) : åbn(f))); return; }
-    const d = felt(f, () => { }), stop = g => e => { e.stopPropagation(); g(); };
-    const flyt = n => { if (n < 0 || n >= felter.length) return; felter.splice(n, 0, felter.splice(i, 1)[0]); vis(); };
-    if (!kanÅbne(f)) d.append(el('small', { textContent: T('Kun i Windows-udgaven') }));
-    const v = knap('←', stop(() => flyt(i - 1))), h = knap('→', stop(() => flyt(i + 1)));
-    v.ariaLabel = T('Flyt til venstre'); h.ariaLabel = T('Flyt til højre');
-    d.append(el('div', { className: 'ret' }, v, h, knap(T('Ret'), stop(() => ret(f))), knap(T('Fjern'), stop(() => fjern(f)))));
-    liste.append(d);
+  r.className = [['small', '', 'large'][settings.size], settings.dark ? 'dark' : ''].join(' ').trim();
+  const next = settings.background === 'pictures' ? '' : button(T(settings.background === 'places' ? 'Next picture' : 'Next pictures'), nextPicture);
+  $('#buttons').replaceChildren(...(editing
+    ? [next, button('?', help), button(T('Undo all'), async () => { if (await ask(T('Go back to what was last saved?'))) startOver(); }), button(T('Save and lock'), lock, 'primary')]
+    : [next, document.fullscreenEnabled && !mobile ? button(T('Full screen'), () => document.fullscreenElement ? document.exitFullscreen() : r.requestFullscreen()) : '', button(T('Start over'), startOver)]).filter(Boolean));
+  const t = $('#toolbar'); t.hidden = !editing;
+  if (editing) t.replaceChildren(
+    button(T(['Size: Small', 'Size: Medium', 'Size: Large'][settings.size]), () => { settings.size = (settings.size + 1) % 3; render(); }),
+    button(T(settings.dark ? 'Look: Dark' : 'Look: Light'), () => { settings.dark = !settings.dark; render(); }),
+    button(T('Background'), chooseBackground), button(T('Language: {0}', lang === 'en' ? 'English' : LANGUAGES[lang].English), chooseLanguage), button(T('Backup'), backup),
+    el('p', { textContent: T('Press and hold the clock for three seconds to open this view again.') + '  Version ' + VERSION }));
+  const list = $('#tiles'); list.replaceChildren();
+  tiles.forEach((f, i) => {
+    if (!editing) { if (canOpen(f)) list.append(tile(f, () => f.children ? showGroup(f) : f.type === 'news' ? showNews(f) : openTile(f))); return; }
+    const d = tile(f, () => { }), stop = g => e => { e.stopPropagation(); g(); };
+    const move = n => { if (n < 0 || n >= tiles.length) return; tiles.splice(n, 0, tiles.splice(i, 1)[0]); render(); };
+    if (!canOpen(f)) d.append(el('small', { textContent: T('Only in the Windows version') }));
+    const v = button('←', stop(() => move(i - 1))), h = button('→', stop(() => move(i + 1)));
+    v.ariaLabel = T('Move left'); h.ariaLabel = T('Move right');
+    d.append(el('div', { className: 'edit' }, v, h, button(T('Edit'), stop(() => edit(f))), button(T('Remove'), stop(() => remove(f)))));
+    list.append(d);
   });
-  if (retter) { const p = el('div', { className: 'felt plus', tabIndex: 0, onclick: tilføj }, el('i', { textContent: '+' }), T('Tilføj')); liste.append(p); }
-  visSted(); uret();
+  if (editing) { const p = el('div', { className: 'tile plus', tabIndex: 0, onclick: add }, el('i', { textContent: '+' }), T('Add')); list.append(p); }
+  showPlace(); updateClock();
 }
-function uret() {
-  const n = new Date(), l = { da: 'da-DK', en: 'en-GB', de: 'de-DE' }[kode] || kode;
-  $('#kl').textContent = n.toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' }).replace('.', ':');
+function updateClock() {
+  const n = new Date(), l = { da: 'da-DK', en: 'en-GB', de: 'de-DE' }[lang] || lang;
+  $('#time').textContent = n.toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' }).replace('.', ':');
   const d = n.toLocaleDateString(l, { weekday: 'long', day: 'numeric', month: 'long' });
-  $('#dato').textContent = d[0].toUpperCase() + d.slice(1);
+  $('#date').textContent = d[0].toUpperCase() + d.slice(1);
 }
 
-// ---------- vinduer ----------
+// ---------- dialogs ----------
 const dlg = $('#dlg');
-function dialog(klasse, ...ind) { dlg.className = klasse; dlg.replaceChildren(...ind); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; }
-dlg.addEventListener('click', e => { if (e.target === dlg && (dlg.className === 'gruppe' || dlg.className === 'nyheder')) dlg.close(); });
-function spørg(tekst, ja = T('Ja'), nej = T('Nej')) {
+function dialog(cls, ...content) { dlg.className = cls; dlg.replaceChildren(...content); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; }
+dlg.addEventListener('click', e => { if (e.target === dlg && (dlg.className === 'group' || dlg.className === 'news')) dlg.close(); });
+function ask(text, yes = T('Yes'), no = T('No')) {
   return new Promise(ok => {
-    let svar = false;
-    dialog('', el('p', { textContent: tekst }), el('div', { className: 'bund' }, nej ? knap(nej, () => dlg.close()) : '', knap(ja, () => { svar = true; dlg.close(); }, 'vigtig')));
-    dlg.addEventListener('close', () => ok(svar), { once: true });
+    let answer = false;
+    dialog('', el('p', { textContent: text }), el('div', { className: 'footer' }, no ? button(no, () => dlg.close()) : '', button(yes, () => { answer = true; dlg.close(); }, 'primary')));
+    dlg.addEventListener('close', () => ok(answer), { once: true });
   });
 }
-const besked = t => spørg(t, 'OK', '');
-function vælg(titel, valg) {
+const tell = t => ask(t, 'OK', '');
+function choose(title, options) {
   return new Promise(ok => {
-    let svar = null;
-    dialog('', el('h1', { textContent: titel }), el('div', { className: 'liste midt' }, ...valg.map(([t, v]) => knap(t, () => { svar = v; dlg.close(); })), knap(T('Fortryd'), () => dlg.close())));
-    dlg.addEventListener('close', () => ok(svar), { once: true });
+    let answer = null;
+    dialog('', el('h1', { textContent: title }), el('div', { className: 'list centred' }, ...options.map(([t, v]) => button(t, () => { answer = v; dlg.close(); })), button(T('Cancel'), () => dlg.close())));
+    dlg.addEventListener('close', () => ok(answer), { once: true });
   });
 }
-function visGruppe(f) {
-  dialog('gruppe', el('h1', { textContent: f.navn }), el('div', { className: 'net' }, ...f.børn.filter(kanÅbne).map(b => felt(b, () => { åbn(b); dlg.close(); }))),
-    el('div', { className: 'bund' }, knap(T('Tilbage'), () => dlg.close())));
+function showGroup(f) {
+  dialog('group', el('h1', { textContent: f.name }), el('div', { className: 'grid' }, ...f.children.filter(canOpen).map(b => tile(b, () => { openTile(b); dlg.close(); }))),
+    el('div', { className: 'footer' }, button(T('Back'), () => dlg.close())));
 }
-function visNyheder(f) {
-  const n = nyheder[f.mål];
-  if (!Array.isArray(n) || !n.length) { hentNyheder(); return; }
-  dialog('nyheder', el('h1', { textContent: f.navn }), el('div', { className: 'liste' }, ...n.map(x => knap(x.titel, () => { åbn({ type: 'web', mål: x.link }); dlg.close(); }))),
-    el('div', { className: 'bund' }, knap(T('Tilbage'), () => dlg.close())));
+function showNews(f) {
+  const n = news[f.target];
+  if (!Array.isArray(n) || !n.length) { loadNews(); return; }
+  dialog('news', el('h1', { textContent: f.name }), el('div', { className: 'list' }, ...n.map(x => button(x.title, () => { openTile({ type: 'web', target: x.link }); dlg.close(); }))),
+    el('div', { className: 'footer' }, button(T('Back'), () => dlg.close())));
 }
-const hjælp = () => besked('EasyDesktop ' + VERSION + '\n\n' + T('Tryk på et felt for at åbne det.\n\nHold uret nede i tre sekunder for at åbne Tilpas. Her kan du tilføje, rette, flytte og fjerne felter og vælge baggrund og sprog. Slut med Gem og lås.\n\nStart forfra henter det sidst gemte igen.'));
+const help = () => tell('EasyDesktop ' + VERSION + '\n\n' + T('Tap a tile to open it.\n\nPress and hold the clock for three seconds to open the editing view. There you can add, edit, move and remove tiles and choose background and language. Finish with Save and lock.\n\nStart over brings back what was last saved.'));
 
-// ---------- tilpas ----------
-async function tilføj() {
-  const v = await vælg(T('Hvad vil du tilføje?'), [[T('Hjemmeside'), 'web'], [T('Favoritter samlet i ét felt'), 'gruppe'], [T('Nyheder eller sport'), 'nyheder']]);
-  if (v === 'web') { const f = { type: 'web', navn: '', mål: '' }; if (await retFelt(f)) felter.push(f); }
-  if (v === 'gruppe') await retGruppe(null);
-  if (v === 'nyheder') {
-    const forslag = kode === 'da' ? [['DR Nyheder', 'https://www.dr.dk/nyheder/service/feeds/allenyheder'], ['DR Sporten', 'https://www.dr.dk/nyheder/service/feeds/sporten'], ['TV 2 Sport', 'http://feeds.services.tv2.dk/api/feeds/sport/rss']]
-      : kode === 'de' ? [['Tagesschau', 'https://www.tagesschau.de/index~rss2.xml']] : [['BBC News', 'https://feeds.bbci.co.uk/news/rss.xml'], ['BBC Sport', 'https://feeds.bbci.co.uk/sport/rss.xml']];
-    const n = await vælg(T('Hvor skal overskrifterne komme fra?'), [...forslag.map(x => [x[0], x]), [T('En anden side (RSS)'), []]]);
-    if (n) { const f = { type: 'nyheder', navn: n[0] || '', mål: n[1] || '' }; if (n.length || await retFelt(f)) felter.push(f); hentNyheder(); }
+// ---------- editing view ----------
+async function add() {
+  const v = await choose(T('What would you like to add?'), [[T('Website'), 'web'], [T('Favourites together in one tile'), 'group'], [T('News or sport'), 'news']]);
+  if (v === 'web') { const f = { type: 'web', name: '', target: '' }; if (await editTile(f)) tiles.push(f); }
+  if (v === 'group') await editGroup(null);
+  if (v === 'news') {
+    const suggestions = lang === 'da' ? [['DR Nyheder', 'https://www.dr.dk/nyheder/service/feeds/allenyheder'], ['DR Sporten', 'https://www.dr.dk/nyheder/service/feeds/sporten'], ['TV 2 Sport', 'http://feeds.services.tv2.dk/api/feeds/sport/rss']]
+      : lang === 'de' ? [['Tagesschau', 'https://www.tagesschau.de/index~rss2.xml']] : [['BBC News', 'https://feeds.bbci.co.uk/news/rss.xml'], ['BBC Sport', 'https://feeds.bbci.co.uk/sport/rss.xml']];
+    const n = await choose(T('Where should the headlines come from?'), [...suggestions.map(x => [x[0], x]), [T('Another site (RSS)'), []]]);
+    if (n) { const f = { type: 'news', name: n[0] || '', target: n[1] || '' }; if (n.length || await editTile(f)) tiles.push(f); loadNews(); }
   }
-  vis();
+  render();
 }
-async function ret(f) { if (f.børn) await retGruppe(f); else if (await retFelt(f)) { if (f.type === 'nyheder') hentNyheder(); } vis(); }
-async function fjern(f) {
-  const i = felter.indexOf(f);
-  if (f.børn) { if (await spørg(T('Del "{0}" op igen?\n\nGenvejene i den bliver til almindelige felter.', f.navn))) felter.splice(i, 1, ...f.børn); }
-  else if (await spørg(T('Fjern "{0}"?', f.navn))) felter.splice(i, 1);
-  vis();
+async function edit(f) { if (f.children) await editGroup(f); else if (await editTile(f)) { if (f.type === 'news') loadNews(); } render(); }
+async function remove(f) {
+  const i = tiles.indexOf(f);
+  if (f.children) { if (await ask(T('Split up "{0}"?\n\nIts shortcuts become ordinary tiles.', f.name))) tiles.splice(i, 1, ...f.children); }
+  else if (await ask(T('Remove "{0}"?', f.name))) tiles.splice(i, 1);
+  render();
 }
-const filvalg = (type, flere) => new Promise(ok => { const i = el('input', { type: 'file', accept: type, multiple: !!flere }); i.onchange = () => ok([...i.files]); i.oncancel = () => ok([]); i.click(); });
-function retFelt(f) {
+const pickFiles = (type, many) => new Promise(ok => { const i = el('input', { type: 'file', accept: type, multiple: !!many }); i.onchange = () => ok([...i.files]); i.oncancel = () => ok([]); i.click(); });
+function editTile(f) {
   return new Promise(ok => {
-    let svar = false, nytIkon;
-    const navn = el('input', { type: 'text', value: f.navn }), url = el('input', { type: 'text', value: f.mål, inputMode: 'url', autocapitalize: 'off', spellcheck: false });
-    const adr = f.type === 'web' || f.type === 'nyheder', fejl = el('p', { textContent: '' });
-    const gemFelt = () => {
-      let n = navn.value.trim(), u = f.mål;
-      if (adr) {
+    let answer = false, newIcon;
+    const name = el('input', { type: 'text', value: f.name }), url = el('input', { type: 'text', value: f.target, inputMode: 'url', autocapitalize: 'off', spellcheck: false });
+    const hasAddress = f.type === 'web' || f.type === 'news', fail = el('p', { textContent: '' });
+    const submit = () => {
+      let n = name.value.trim(), u = f.target;
+      if (hasAddress) {
         u = url.value.trim(); if (u.indexOf('://') < 0) u = 'https://' + u;
-        const a = sikker(u);
-        if (!a || !new URL(a).hostname.includes('.')) { fejl.textContent = T('Adressen ser ikke rigtig ud. Skriv for eksempel dr.dk'); url.focus(); return; }
+        const a = safe(u);
+        if (!a || !new URL(a).hostname.includes('.')) { fail.textContent = T('The address does not look right. Type for example bbc.com'); url.focus(); return; }
         u = a; n = n || new URL(a).hostname.replace(/^www\./, '');
       }
-      if (!n) { navn.focus(); return; }
-      // Ikonet hører til navnet, så det følger med, når feltet omdøbes
-      if (nytIkon === undefined && f.navn && n !== f.navn && ikoner[f.navn.toLowerCase()]) { fetch(ikoner[f.navn.toLowerCase()]).then(r => r.blob()).then(b => { f.nytIkon = b; }); }
-      if (nytIkon !== undefined) f.nytIkon = nytIkon;
-      f.navn = n; f.mål = u; svar = true; dlg.close();
+      if (!n) { name.focus(); return; }
+      // The icon belongs to the name, so it follows when the tile is renamed
+      if (newIcon === undefined && f.name && n !== f.name && icons[f.name.toLowerCase()]) { fetch(icons[f.name.toLowerCase()]).then(r => r.blob()).then(b => { f.newIcon = b; }); }
+      if (newIcon !== undefined) f.newIcon = newIcon;
+      f.name = n; f.target = u; answer = true; dlg.close();
     };
-    const ikonKnap = knap(T('Vælg ikon'), async () => { const [b] = await filvalg('image/*'); if (b) try { nytIkon = await mindre(b, 256, 'image/png'); ikonKnap.textContent = T('Ikon valgt'); } catch { fejl.textContent = T('Filen kan ikke bruges som ikon.'); } }, 'v');
-    const alm = knap(T('Almindeligt ikon'), () => { nytIkon = null; alm.textContent = T('Almindeligt valgt'); });
-    dialog('', el('h1', { textContent: T(f.navn ? 'Ret genvej' : f.type === 'nyheder' ? 'Nyheder eller sport' : 'Tilføj hjemmeside') }),
-      el('label', { textContent: T('Navn') }, navn), adr ? el('label', { textContent: T(f.type === 'nyheder' ? 'Adresse på RSS-feed' : 'Adresse, for eksempel dr.dk') }, url) : '', fejl,
-      el('div', { className: 'bund' }, f.type === 'nyheder' ? '' : ikonKnap, ikoner[f.navn.toLowerCase()] ? alm : '', knap(T('Fortryd'), () => dlg.close()), knap(T('Gem'), gemFelt, 'vigtig')));
-    dlg.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); gemFelt(); } };
-    dlg.addEventListener('close', () => { dlg.onkeydown = null; ok(svar); }, { once: true });
-    navn.focus();
+    const iconButton = button(T('Choose icon'), async () => { const [b] = await pickFiles('image/*'); if (b) try { newIcon = await shrink(b, 256, 'image/png'); iconButton.textContent = T('Icon chosen'); } catch { fail.textContent = T('The file cannot be used as an icon.'); } }, 'v');
+    const defaultButton = button(T('Default icon'), () => { newIcon = null; defaultButton.textContent = T('Default chosen'); });
+    dialog('', el('h1', { textContent: T(f.name ? 'Edit shortcut' : f.type === 'news' ? 'News or sport' : 'Add website') }),
+      el('label', { textContent: T('Name') }, name), hasAddress ? el('label', { textContent: T(f.type === 'news' ? 'Address of the RSS feed' : 'Address, for example bbc.com') }, url) : '', fail,
+      el('div', { className: 'footer' }, f.type === 'news' ? '' : iconButton, icons[f.name.toLowerCase()] ? defaultButton : '', button(T('Cancel'), () => dlg.close()), button(T('Save'), submit, 'primary')));
+    dlg.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); submit(); } };
+    dlg.addEventListener('close', () => { dlg.onkeydown = null; ok(answer); }, { once: true });
+    name.focus();
   });
 }
-async function retGruppe(g, udkast) {
-  const kan = udkast ? udkast.kan : [...(g ? g.børn : []), ...felter.filter(f => !f.børn && f.type !== 'nyheder')];
-  const valgte = new Set(udkast ? udkast.valgte : g ? g.børn : []);
-  const navn = el('input', { type: 'text', value: udkast ? udkast.navn : g ? g.navn : T('Favoritter') }), fejl = el('p', {});
-  const svar = await new Promise(ok => {
+async function editGroup(g, draft) {
+  const available = draft ? draft.available : [...(g ? g.children : []), ...tiles.filter(f => !f.children && f.type !== 'news')];
+  const chosen = new Set(draft ? draft.chosen : g ? g.children : []);
+  const name = el('input', { type: 'text', value: draft ? draft.name : g ? g.name : T('Favourites') }), fail = el('p', {});
+  const answer = await new Promise(ok => {
     let s = null;
-    const liste = kan.map(f => { const c = el('input', { type: 'checkbox', checked: valgte.has(f) }); c.onchange = () => { if (c.checked && valgte.size >= MAX) c.checked = false; else c.checked ? valgte.add(f) : valgte.delete(f); }; return el('label', {}, c, f.navn); });
-    dialog('', el('h1', { textContent: T(g ? 'Ret samlet felt' : 'Saml favoritter i ét felt') }), el('label', { textContent: T('Navn') }, navn), T('Sæt flueben ved op til {0}', MAX), el('div', { className: 'valg' }, ...liste), fejl,
-      el('div', { className: 'bund' }, knap(T('Ny hjemmeside'), () => { if (valgte.size >= MAX) { fejl.textContent = T('Der er ikke plads til flere.'); return; } s = 'ny'; dlg.close(); }, 'v'), knap(T('Fortryd'), () => dlg.close()),
-        knap(T('Gem'), () => { if (!navn.value.trim()) navn.focus(); else if (valgte.size < 2) fejl.textContent = T('Vælg mindst to.'); else { s = 'gem'; dlg.close(); } }, 'vigtig')));
+    const list = available.map(f => { const c = el('input', { type: 'checkbox', checked: chosen.has(f) }); c.onchange = () => { if (c.checked && chosen.size >= MAX) c.checked = false; else c.checked ? chosen.add(f) : chosen.delete(f); }; return el('label', {}, c, f.name); });
+    dialog('', el('h1', { textContent: T(g ? 'Edit collected tile' : 'Collect favourites in one tile') }), el('label', { textContent: T('Name') }, name), T('Tick up to {0}', MAX), el('div', { className: 'options' }, ...list), fail,
+      el('div', { className: 'footer' }, button(T('New website'), () => { if (chosen.size >= MAX) { fail.textContent = T('There is no room for more.'); return; } s = 'new'; dlg.close(); }, 'v'), button(T('Cancel'), () => dlg.close()),
+        button(T('Save'), () => { if (!name.value.trim()) name.focus(); else if (chosen.size < 2) fail.textContent = T('Choose at least two.'); else { s = 'save'; dlg.close(); } }, 'primary')));
     dlg.addEventListener('close', () => ok(s), { once: true });
   });
-  if (svar === 'ny') { const f = { type: 'web', navn: '', mål: '' }; if (await retFelt(f)) { kan.push(f); valgte.add(f); } return retGruppe(g, { kan, valgte, navn: navn.value }); }
-  if (svar !== 'gem') return;
-  const børn = kan.filter(f => valgte.has(f));
-  if (!g) { g = { type: 'gruppe', mål: '-', børn: [] }; const i = felter.findIndex(f => valgte.has(f)); felter.splice(i < 0 ? felter.length : i, 0, g); }
-  felter.splice(felter.indexOf(g) + 1, 0, ...g.børn.filter(b => !valgte.has(b)));
-  felter = felter.filter(f => !valgte.has(f)); g.navn = navn.value.trim(); g.børn = børn;
+  if (answer === 'new') { const f = { type: 'web', name: '', target: '' }; if (await editTile(f)) { available.push(f); chosen.add(f); } return editGroup(g, { available, chosen, name: name.value }); }
+  if (answer !== 'save') return;
+  const children = available.filter(f => chosen.has(f));
+  if (!g) { g = { type: 'group', target: '-', children: [] }; const i = tiles.findIndex(f => chosen.has(f)); tiles.splice(i < 0 ? tiles.length : i, 0, g); }
+  tiles.splice(tiles.indexOf(g) + 1, 0, ...g.children.filter(b => !chosen.has(b)));
+  tiles = tiles.filter(f => !chosen.has(f)); g.name = name.value.trim(); g.children = children;
 }
-async function vælgSprog() { const v = await vælg(T('Vælg sprog'), [['Dansk', 'da'], ...Object.keys(SPROG).map(k => [SPROG[k].Dansk, k])]); if (v) { ind.sprog = v; brugSprog(); billedNøgle = ''; baggrund(); } vis(); }
+async function chooseLanguage() { const v = await choose(T('Choose a language'), [['English', 'en'], ...Object.keys(LANGUAGES).map(k => [LANGUAGES[k].English, k])]); if (v) { settings.language = v; useLanguage(); pictureKey = ''; background(); } render(); }
 
-async function lås() { try { await gemAlt(); } catch { await besked(T('Ændringen kunne ikke gemmes.')); return; } retter = false; vis(); baggrund(); }
-function åbnTilpas() { if (retter || dlg.open) return; retter = true; vis(); }
-async function forfra() {
-  hentAlt(); retter = false; billedStart = Date.now(); billedNøgle = ''; scrollTo(0, 0); await hentIkoner(); vis(); baggrund(); hentNyheder();
+async function lock() { try { await saveAll(); } catch { await tell(T('The change could not be saved.')); return; } editing = false; render(); background(); }
+function openEditing() { if (editing || dlg.open) return; editing = true; render(); }
+async function startOver() {
+  loadAll(); editing = false; pictureStart = Date.now(); pictureKey = ''; scrollTo(0, 0); await loadIcons(); render(); background(); loadNews();
 }
 
-// ---------- nyheder ----------
-async function hentNyheder() {
-  try { nyheder = { ...JSON.parse(hent('nyheder') || '{}'), ...nyheder }; } catch { }
-  await Promise.all(felter.filter(f => f.type === 'nyheder').map(async f => {
-    try { const r = await fetch('api/nyheder?feed=' + encodeURIComponent(f.mål)); if (!r.ok) throw 0; const n = (await r.json()).filter(x => sikker(x.link)); if (!n.length) throw 0; nyheder[f.mål] = n; }
-    catch { if (!nyheder[f.mål]) nyheder[f.mål] = null; }
+// ---------- news ----------
+async function loadNews() {
+  try { news = { ...JSON.parse(load('news') || '{}'), ...news }; } catch { }
+  await Promise.all(tiles.filter(f => f.type === 'news').map(async f => {
+    try { const r = await fetch('api/news?feed=' + encodeURIComponent(f.target)); if (!r.ok) throw 0; const n = (await r.json()).filter(x => safe(x.link)); if (!n.length) throw 0; news[f.target] = n; }
+    catch { if (!news[f.target]) news[f.target] = null; }
   }));
-  gem('nyheder', JSON.stringify(Object.fromEntries(Object.entries(nyheder).filter(x => x[1] && felter.some(f => f.mål === x[0])))));
-  if (!dlg.open) vis();
+  save('news', JSON.stringify(Object.fromEntries(Object.entries(news).filter(x => x[1] && tiles.some(f => f.target === x[0])))));
+  if (!dlg.open) render();
 }
 
-// ---------- baggrund ----------
-let sted = null;
-let ryk = 0;     // rykkes, når der trykkes på Næste billeder; de nye bliver stående et helt kvarter
-const kvarter = () => Math.floor((Date.now() + ryk) / 900000), time = t => Math.floor(t / 3600000);
-async function mindre(blob, max, type = 'image/jpeg') {
+// ---------- background ----------
+let place = null;
+let shift = 0;     // moved when Next pictures is pressed; the new ones stay for a full 15 minutes
+const quarter = () => Math.floor((Date.now() + shift) / 900000), time = t => Math.floor(t / 3600000);
+async function shrink(blob, max, type = 'image/jpeg') {
   const b = await createImageBitmap(blob, { imageOrientation: 'from-image' }), k = Math.min(1, max / Math.max(b.width, b.height));
   const c = el('canvas', { width: Math.max(1, b.width * k), height: Math.max(1, b.height * k) }); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
-  return new Promise((ok, fejl) => c.toBlob(x => x ? ok(x) : fejl(), type, .88));
+  return new Promise((ok, fail) => c.toBlob(x => x ? ok(x) : fail(), type, .88));
 }
-function næste() { ryk += 900000 - (Date.now() + ryk) % 900000; baggrund(); }
-async function vælgBaggrund() {
-  const v = await vælg(T('Hvad skal være i baggrunden?'), [[T('Vælg et eller flere billeder'), 'billeder'], [T('Mange billeder, 10 ad gangen'), 'collage'], [T('Steder fra hele verden'), 'steder'], [T('Fjern mine billeder'), 'fjern']]);
+function nextPicture() { shift += 900000 - (Date.now() + shift) % 900000; background(); }
+async function chooseBackground() {
+  const v = await choose(T('What should the background be?'), [[T('Choose one or more pictures'), 'pictures'], [T('Many pictures, 10 at a time'), 'collage'], [T('Places around the world'), 'places'], [T('Remove my pictures'), 'remove']]);
   if (!v) return;
-  if (v === 'steder') ind.baggrund = v;
+  if (v === 'places') settings.background = v;
   else {
-    let par = [];
-    if (v !== 'fjern') {
-      const f = (await filvalg('image/*', true)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 400);
+    let pairs = [];
+    if (v !== 'remove') {
+      const f = (await pickFiles('image/*', true)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 400);
       if (!f.length) return;
-      if (v === 'collage') for (let i = f.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [f[i], f[j]] = [f[j], f[i]]; }     // blandes, som i Windows-udgaven
-      for (const x of f) try { par.push([String(par.length).padStart(3, '0'), await mindre(x, v === 'collage' ? 900 : 2560)]); } catch { }
-      if (!par.length) { await besked(T('Billederne kunne ikke bruges.')); return; }
+      if (v === 'collage') for (let i = f.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [f[i], f[j]] = [f[j], f[i]]; }     // shuffled, as in the Windows version
+      for (const x of f) try { pairs.push([String(pairs.length).padStart(3, '0'), await shrink(x, v === 'collage' ? 900 : 2560)]); } catch { }
+      if (!pairs.length) { await tell(T('The pictures could not be used.')); return; }
     }
-    try { await erstat('billeder', par); } catch { await besked(T('Der er ikke plads til så mange billeder i browseren.')); return; }
-    ind.baggrund = v === 'collage' ? v : 'billeder'; navigator.storage?.persist?.();
+    try { await replaceStore('pictures', pairs); } catch { await tell(T('There is no room for that many pictures in the browser.')); return; }
+    settings.background = v === 'collage' ? v : 'pictures'; navigator.storage?.persist?.();
   }
-  gem('indstillinger', JSON.stringify({ ...JSON.parse(hent('indstillinger') || '{}'), baggrund: ind.baggrund }));
-  billedStart = Date.now(); billedNøgle = ''; vis(); baggrund();
+  save('settings', JSON.stringify({ ...JSON.parse(load('settings') || '{}'), background: settings.background }));
+  pictureStart = Date.now(); pictureKey = ''; render(); background();
 }
-let billedUrl = null;
-function sætBillede(url, ejer) { const g = billedUrl; $('#bag').replaceChildren(); $('#bag').style.backgroundImage = url ? `url("${url}")` : ''; billedUrl = ejer ? url : null; if (g) URL.revokeObjectURL(g); }
-async function baggrund() {
-  const n = ind.baggrund === 'billeder' ? time(Date.now()) - time(billedStart) : kvarter(), nøgle = [ind.baggrund, n, innerWidth > innerHeight].join();
-  if (nøgle === billedNøgle) return;
-  billedNøgle = nøgle;
-  if (ind.baggrund === 'steder') {
-    let l = []; try { l = JSON.parse(hent('steder') || '[]'); } catch { }
-    if (!l.length || Date.now() - (+hent('stederTid') || 0) > 6 * 3600000) try {
-      const r = await fetch('api/steder?sprog=' + kode), nye = r.ok ? await r.json() : [];
-      if (nye.length) { l = [...nye, ...l.filter(o => !nye.some(x => x.bred === o.bred))].slice(0, 24); gem('steder', JSON.stringify(l)); gem('stederTid', Date.now()); }
+let pictureUrl = null;
+function setPicture(url, owned) { const g = pictureUrl; $('#backdrop').replaceChildren(); $('#backdrop').style.backgroundImage = url ? `url("${url}")` : ''; pictureUrl = owned ? url : null; if (g) URL.revokeObjectURL(g); }
+async function background() {
+  const n = settings.background === 'pictures' ? time(Date.now()) - time(pictureStart) : quarter(), key = [settings.background, n, innerWidth > innerHeight].join();
+  if (key === pictureKey) return;
+  pictureKey = key;
+  if (settings.background === 'places') {
+    let l = []; try { l = JSON.parse(load('places') || '[]'); } catch { }
+    if (!l.length || Date.now() - (+load('placesTime') || 0) > 6 * 3600000) try {
+      const r = await fetch('api/places?language=' + lang), fresh = r.ok ? await r.json() : [];
+      if (fresh.length) { l = [...fresh, ...l.filter(o => !fresh.some(x => x.wide === o.wide))].slice(0, 24); save('places', JSON.stringify(l)); save('placesTime', Date.now()); }
     } catch { }
-    if (billedNøgle !== nøgle) return;
-    const s = l.length ? l[n % l.length] : null, url = s && sikker(innerWidth > innerHeight ? s.bred : s.høj || s.bred);
-    sted = s; visSted();
-    if (!url) { sætBillede(null); billedNøgle = ''; return; }
-    const i = new Image(); i.onload = () => { if (billedNøgle === nøgle) sætBillede(url); }; i.src = url;
+    if (pictureKey !== key) return;
+    const s = l.length ? l[n % l.length] : null, url = s && safe(innerWidth > innerHeight ? s.wide : s.tall || s.wide);
+    place = s; showPlace();
+    if (!url) { setPicture(null); pictureKey = ''; return; }
+    const i = new Image(); i.onload = () => { if (pictureKey === key) setPicture(url); }; i.src = url;
     return;
   }
-  sted = null; visSted();
-  const b = await alle('billeder');
-  if (billedNøgle !== nøgle) return;
-  if (!b.length) { sætBillede(null); return; }
-  if (ind.baggrund === 'billeder') { sætBillede(URL.createObjectURL(b[n % b.length][1]), true); return; }
-  await collage(b.map(x => x[1]), n, nøgle);
+  place = null; showPlace();
+  const b = await all('pictures');
+  if (pictureKey !== key) return;
+  if (!b.length) { setPicture(null); return; }
+  if (settings.background === 'pictures') { setPicture(URL.createObjectURL(b[n % b.length][1]), true); return; }
+  await collage(b.map(x => x[1]), n, key);
 }
-// Samme opstilling som i Windows-udgaven: to rækker med fem, med plads til ur og felter
-async function collage(b, side, nøgle) {
-  const bred = innerWidth > innerHeight, antal = Math.min(10, b.length), W = bred ? 1920 : 1080, H = bred ? 1080 : 1920, top = H * .108, bund = bred ? H * .21 : H * .3, g = 12;
-  const rk = antal < 4 ? 1 : bred ? 2 : 5, kol = Math.ceil(antal / rk), w = (W - g * (kol + 1)) / kol, h = (H - top - bund - g * (rk + 1)) / rk;
+// Same layout as in the Windows version: two rows of five, with room for the clock and tiles
+async function collage(b, page, key) {
+  const wide = innerWidth > innerHeight, count = Math.min(10, b.length), W = wide ? 1920 : 1080, H = wide ? 1080 : 1920, top = H * .108, bottom = wide ? H * .21 : H * .3, g = 12;
+  const rows = count < 4 ? 1 : wide ? 2 : 5, cols = Math.ceil(count / rows), w = (W - g * (cols + 1)) / cols, h = (H - top - bottom - g * (rows + 1)) / rows;
   const c = el('canvas', { width: W, height: H }), x = c.getContext('2d');
-  for (let i = 0; i < antal; i++) {
-    let m; try { m = await createImageBitmap(b[(side * 10 + i) % b.length]); } catch { continue; }
+  for (let i = 0; i < count; i++) {
+    let m; try { m = await createImageBitmap(b[(page * 10 + i) % b.length]); } catch { continue; }
     if (!i) { x.filter = 'blur(60px) brightness(.5)'; x.drawImage(m, -100, -100, W + 200, H + 200); x.filter = 'none'; }
-    const r = Math.floor(i / kol), iR = Math.min(kol, antal - r * kol), px = (W - iR * w - (iR - 1) * g) / 2 + i % kol * (w + g), py = top + g + r * (h + g), k = Math.max(w / m.width, h / m.height);
+    const r = Math.floor(i / cols), inRow = Math.min(cols, count - r * cols), px = (W - inRow * w - (inRow - 1) * g) / 2 + i % cols * (w + g), py = top + g + r * (h + g), k = Math.max(w / m.width, h / m.height);
     x.save(); x.beginPath(); x.roundRect(px, py, w, h, 14); x.clip(); x.drawImage(m, px - (m.width * k - w) / 2, py - (m.height * k - h) * .3, m.width * k, m.height * k); x.restore(); m.close();
   }
-  if (billedNøgle === nøgle) { sætBillede(null); $('#bag').append(c); }
+  if (pictureKey === key) { setPicture(null); $('#backdrop').append(c); }
 }
-function visSted() {
-  const s = $('#sted'); s.hidden = !sted || retter; if (!sted) return;
-  s.children[0].textContent = sted.titel; s.children[1].textContent = T('Tryk her for at læse mere'); s.children[2].textContent = sted.foto;
-  s.onclick = () => åbn({ type: 'web', mål: sted.link });
+function showPlace() {
+  const s = $('#place'); s.hidden = !place || editing; if (!place) return;
+  s.children[0].textContent = place.title; s.children[1].textContent = T('Click here to read more'); s.children[2].textContent = place.credit;
+  s.onclick = () => openTile({ type: 'web', target: place.link });
 }
 
 // ---------- backup ----------
 async function backup() {
-  const v = await vælg(T('Backup'), [[T('Gem en backup'), 'gem'], [T('Hent en backup'), 'hent'], [T('Gå tilbage til en tidligere udgave'), 'kopi']]);
+  const v = await choose(T('Backup'), [[T('Save a backup'), 'save'], [T('Restore a backup'), 'load'], [T('Go back to an earlier version'), 'copy']]);
   try {
-    if (v === 'gem') {
-      await gemAlt();
+    if (v === 'save') {
+      await saveAll();
       const u = async b => new Uint8Array(await b.arrayBuffer()), t = s => new TextEncoder().encode(s), f = {
-        'genveje.txt': t(skriv(felter)),
-        'indstillinger.txt': t(`stoerrelse=${ind.størrelse}\r\nmoerk=${+ind.mørk}\r\nfuldskaerm=1\r\nsprog=${ind.sprog}\r\nmappe=${ind.baggrund === 'steder' ? 'spotlight:' : ''}\r\nweb=${ind.baggrund}\r\n`)
+        'genveje.txt': t(write(tiles)),
+        'indstillinger.txt': t(`stoerrelse=${settings.size}\r\nmoerk=${+settings.dark}\r\nfuldskaerm=1\r\nsprog=${settings.language}\r\nmappe=${settings.background === 'places' ? 'spotlight:' : ''}\r\nweb=${settings.background}\r\n`)
       };
-      for (const [k, b] of await alle('billeder')) f[`Baggrunde/${k}.jpg`] = await u(b);
-      for (const [k, b] of await alle('ikoner')) f[`Ikoner/${k.replace(/[\\/:*?"<>|]/g, '_')}.png`] = await u(b);
+      for (const [k, b] of await all('pictures')) f[`Baggrunde/${k}.jpg`] = await u(b);
+      for (const [k, b] of await all('icons')) f[`Ikoner/${k.replace(/[\\/:*?"<>|]/g, '_')}.png`] = await u(b);
       const a = el('a', { href: URL.createObjectURL(Zip.write(f)), download: `EasyDesktop backup ${new Date().toISOString().slice(0, 10)}.zip` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     }
-    if (v === 'hent') {
-      const [fil] = await filvalg('.zip,.txt,application/zip,text/plain'); if (!fil) return;
-      const buf = await fil.arrayBuffer(), zip = new Uint8Array(buf)[0] === 80, f = zip ? await Zip.read(buf) : { 'genveje.txt': new Uint8Array(buf) }, tekst = n => f[n] ? new TextDecoder().decode(f[n]) : '';
-      const l = læs(tekst('genveje.txt')); if (!l) { await besked(T('Filen er ikke en backup fra EasyDesktop.')); return; }
-      if (!await spørg(T('Erstat det, der er her nu, med backuppen?'))) return;
+    if (v === 'load') {
+      const [file] = await pickFiles('.zip,.txt,application/zip,text/plain'); if (!file) return;
+      const buf = await file.arrayBuffer(), zip = new Uint8Array(buf)[0] === 80, f = zip ? await Zip.read(buf) : { 'genveje.txt': new Uint8Array(buf) }, text = n => f[n] ? new TextDecoder().decode(f[n]) : '';
+      const l = read(text('genveje.txt')); if (!l) { await tell(T('The file is not a backup from EasyDesktop.')); return; }
+      if (!await ask(T('Replace what is here now with the backup?'))) return;
       if (zip) {
-        const m = (mappe, type) => Object.keys(f).filter(k => k.startsWith(mappe + '/') && k.length > mappe.length + 1).sort().map(k => [k.slice(mappe.length + 1).replace(/\.\w+$/, '').toLowerCase(), new Blob([f[k]], { type })]);
-        await erstat('billeder', m('Baggrunde', 'image/jpeg')); await erstat('ikoner', m('Ikoner', 'image/png')); navigator.storage?.persist?.();
-        const i = Object.fromEntries(tekst('indstillinger.txt').split(/\r?\n/).map(x => x.split(/=(.*)/s).slice(0, 2)));
-        ind = { sprog: i.sprog === 'da' || SPROG[i.sprog] ? i.sprog : '', størrelse: Math.min(2, Math.max(0, +(i.stoerrelse ?? 1) || 0)), mørk: i.moerk === '1', baggrund: i.mappe === 'spotlight:' ? 'steder' : i.web === 'collage' ? 'collage' : 'billeder' };
-        brugSprog();
+        const m = (folder, type) => Object.keys(f).filter(k => k.startsWith(folder + '/') && k.length > folder.length + 1).sort().map(k => [k.slice(folder.length + 1).replace(/\.\w+$/, '').toLowerCase(), new Blob([f[k]], { type })]);
+        await replaceStore('pictures', m('Baggrunde', 'image/jpeg')); await replaceStore('icons', m('Ikoner', 'image/png')); navigator.storage?.persist?.();
+        const i = Object.fromEntries(text('indstillinger.txt').split(/\r?\n/).map(x => x.split(/=(.*)/s).slice(0, 2)));
+        settings = { language: i.sprog === 'en' || LANGUAGES[i.sprog] ? i.sprog : '', size: Math.min(2, Math.max(0, +(i.stoerrelse ?? 1) || 0)), dark: i.moerk === '1', background: i.mappe === 'spotlight:' ? 'places' : i.web === 'collage' ? 'collage' : 'pictures' };
+        useLanguage();
       }
-      felter = l; await gemAlt(); billedStart = Date.now(); billedNøgle = ''; vis(); baggrund(); hentNyheder();
+      tiles = l; await saveAll(); pictureStart = Date.now(); pictureKey = ''; render(); background(); loadNews();
     }
-    if (v === 'kopi') {
-      const k = kopier(), i = await vælg(T('Vælg en tidligere udgave'), k.map((x, n) => [new Date(x.tid).toLocaleString(kode === 'en' ? 'en-GB' : kode, { dateStyle: 'long', timeStyle: 'short' }) + T(' ({0} genveje)', flade(læs(x.liste) || []).length), n + 1]));
-      if (i) { felter = læs(k[i - 1].liste) || felter; vis(); hentNyheder(); }
+    if (v === 'copy') {
+      const k = copies(), i = await choose(T('Choose an earlier version'), k.map((x, n) => [new Date(x.time).toLocaleString(lang === 'en' ? 'en-GB' : lang, { dateStyle: 'long', timeStyle: 'short' }) + T(' ({0} shortcuts)', flat(read(x.list) || []).length), n + 1]));
+      if (i) { tiles = read(k[i - 1].list) || tiles; render(); loadNews(); }
     }
-  } catch { await besked(T('Det lykkedes ikke.')); }
+  } catch { await tell(T('It did not work.')); }
 }
 
 // ---------- start ----------
-let holder = 0;
-const ur = $('#ur');
-ur.addEventListener('pointerdown', () => { holder = setTimeout(åbnTilpas, 3000); });
-for (const h of ['pointerup', 'pointerleave', 'pointercancel']) ur.addEventListener(h, () => clearTimeout(holder));
+let holdTimer = 0;
+const clock = $('#clock');
+clock.addEventListener('pointerdown', () => { holdTimer = setTimeout(openEditing, 3000); });
+for (const h of ['pointerup', 'pointerleave', 'pointercancel']) clock.addEventListener(h, () => clearTimeout(holdTimer));
 addEventListener('contextmenu', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
 addEventListener('dragstart', e => e.preventDefault());
-addEventListener('keydown', e => { if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 't') { e.preventDefault(); åbnTilpas(); } });
-addEventListener('resize', () => baggrund());
-addEventListener('visibilitychange', () => { if (!document.hidden) { uret(); baggrund(); } });
-setInterval(() => { uret(); baggrund(); }, 5000);
-setInterval(hentNyheder, 600000);
+addEventListener('keydown', e => { if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 't') { e.preventDefault(); openEditing(); } });
+addEventListener('resize', () => background());
+addEventListener('visibilitychange', () => { if (!document.hidden) { updateClock(); background(); } });
+setInterval(() => { updateClock(); background(); }, 5000);
+setInterval(loadNews, 600000);
 (async () => {
-  retter = hent('genveje') === null && !kopier().length;     // første gang er der noget at sætte op
-  hentAlt(); await hentIkoner(); vis(); baggrund(); hentNyheder();
+  editing = load('shortcuts') === null && !copies().length;     // the first time there is something to set up
+  loadAll(); await loadIcons(); render(); background(); loadNews();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
 })();

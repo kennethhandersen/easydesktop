@@ -1,4 +1,4 @@
-// Lille zip-læser og -skriver, så backup-filer kan flyttes mellem Windows-udgaven og webudgaven.
+// Small zip reader and writer, so backup files can be moved between the Windows version and the web version.
 'use strict';
 const Zip = {
   async read(buf) {
@@ -29,11 +29,11 @@ const Zip = {
     const parts = [], dir = []; let at = 0;
     for (const [name, d] of Object.entries(files)) {
       const n = new TextEncoder().encode(name), h = new DataView(new ArrayBuffer(26)), crc = Zip.crc(d);
-      h.setUint16(0, 20, true); h.setUint16(2, 0x800, true); h.setUint16(8, 0x5b97, true);      // ikke pakket, fast dato
+      h.setUint16(0, 20, true); h.setUint16(2, 0x800, true); h.setUint16(8, 0x5b97, true);      // not compressed, fixed date
       h.setUint32(10, crc, true); h.setUint32(14, d.length, true); h.setUint32(18, d.length, true); h.setUint16(22, n.length, true);
       const src = h;
       parts.push(new Uint8Array([80, 75, 3, 4]), new Uint8Array(h.buffer), n, d);
-      // samme oplysninger igen i indholdsfortegnelsen
+      // the same details again in the table of contents
       const c = new DataView(new ArrayBuffer(46));
       c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true);
       for (let i = 0; i < 26; i += 2) c.setUint16(6 + i, src.getUint16(i, true), true);
