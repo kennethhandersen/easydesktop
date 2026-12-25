@@ -28,14 +28,14 @@ using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
 [assembly: AssemblyProduct("EasyDesktop")]
-[assembly: AssemblyVersion("1.10.1.0")]
-[assembly: AssemblyFileVersion("1.10.1.0")]
+[assembly: AssemblyVersion("1.11.0.0")]
+[assembly: AssemblyFileVersion("1.11.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.10.1";
+        public const string Version = "1.11.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -1243,6 +1243,125 @@ namespace EasyDesktop
         protected override void OnPaintBackground(PaintEventArgs e) { Ui.PaintBack(e.Graphics, this); }
     }
 
+    // Nogle programmer starter først en lille opstarter, som så åbner det rigtige vindue (fx spil).
+    // Det må Windows ikke altid lægge forrest, og så havner det bag EasyDesktop. Her hentes det frem.
+    static class Front
+    {
+        delegate bool EnumProc(IntPtr h, IntPtr l);
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, int cmd);
+        [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
+        [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr h);
+        [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int value, int size);
+
+        static Timer timer;
+        static DateTime until;
+        static HashSet<IntPtr> known;
+
+        // Almindelige vinduer: synlige, med titel og ikke hjælpevinduer eller skjulte apps
+        static HashSet<IntPtr> Windows()
+        {
+            var found = new HashSet<IntPtr>();
+            EnumWindows((h, l) =>
+            {
+                int hidden;
+                if (IsWindowVisible(h) && !IsIconic(h) && GetWindow(h, 4) == IntPtr.Zero && GetWindowTextLength(h) > 0 && (GetWindowLong(h, -20) & 0x08000080) == 0
+                    && (DwmGetWindowAttribute(h, 14, out hidden, 4) != 0 || hidden == 0)) found.Add(h);
+                return true;
+            }, IntPtr.Zero);
+            return found;
+        }
+
+        // Kaldes, når der er klikket på et felt. Kun vinduer, der åbner i de næste tre minutter, hentes frem,
+        // og kun mens EasyDesktop selv er forrest, så et vindue aldrig lægger sig over noget, der er i brug.
+        public static void Follow(Form form)
+        {
+            try
+            {
+                AllowSetForegroundWindow(-1);
+                known = Windows();
+                until = DateTime.UtcNow.AddMinutes(3);
+                if (timer == null)
+                {
+                    timer = new Timer { Interval = 500 };
+                    timer.Tick += (s, e) =>
+                    {
+                        if (DateTime.UtcNow > until) { timer.Stop(); return; }
+                        try
+                        {
+                            var now = Windows();
+                            var fresh = now.FirstOrDefault(h => !known.Contains(h));
+                            known = now;
+                            if (fresh != IntPtr.Zero && form.IsHandleCreated && GetForegroundWindow() == form.Handle) SetForegroundWindow(fresh);
+                        }
+                        catch { timer.Stop(); }
+                    };
+                }
+                timer.Start();
+            }
+            catch { }
+        }
+    }
+
+    // Sluk og genstart. Venter Windows på at gøre en opdatering færdig, kommer den med.
+    static class Power
+    {
+        [StructLayout(LayoutKind.Sequential, Pack = 4)] struct Privilege { public int Count; public long Luid; public int Attr; }
+        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, int access, out IntPtr token);
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool LookupPrivilegeValue(string system, string name, out long luid);
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr token, bool all, ref Privilege p, int size, IntPtr old, IntPtr oldSize);
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern uint InitiateShutdown(string machine, string message, int seconds, int flags, uint reason);
+
+        // Windows laver de her nøgler, når en opdatering mangler en genstart. De læses kun.
+        public static bool UpdateReady
+        {
+            get
+            {
+                try
+                {
+                    using (var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+                        foreach (string name in new[] { @"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired",
+                                                        @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending" })
+                            using (var k = root.OpenSubKey(name)) if (k != null) return true;
+                }
+                catch { }
+                return false;
+            }
+        }
+
+        public static void Off(bool restart, bool update)
+        {
+            if (update && WithUpdate(restart)) return;
+            Process.Start(new ProcessStartInfo("shutdown.exe", (restart ? "/r" : "/s") + " /t 0") { UseShellExecute = false, CreateNoWindow = true });
+        }
+
+        static bool WithUpdate(bool restart)
+        {
+            try
+            {
+                IntPtr token;
+                if (!OpenProcessToken(GetCurrentProcess(), 0x28, out token)) return false;      // ret og læs rettigheder
+                try
+                {
+                    var p = new Privilege { Count = 1, Attr = 2 };
+                    if (!LookupPrivilegeValue(null, "SeShutdownPrivilege", out p.Luid)) return false;
+                    AdjustTokenPrivileges(token, false, ref p, 0, IntPtr.Zero, IntPtr.Zero);
+                }
+                finally { CloseHandle(token); }
+                // 0x40 = installér opdateringer, 4 = genstart, 8 = sluk. Årsagen er "planlagt".
+                return InitiateShutdown(null, null, 0, 0x40 | (restart ? 4 : 8), 0x80000000) == 0;
+            }
+            catch { return false; }
+        }
+    }
+
     class Btn : Button
     {
         bool over;
@@ -1868,6 +1987,7 @@ namespace EasyDesktop
             {
                 s.Opened = DateTime.UtcNow;
                 feedback.Start();
+                Front.Follow(FindForm());
                 s.Open();
             }
             catch (Exception ex)
@@ -1887,6 +2007,7 @@ namespace EasyDesktop
         readonly Panel top, scroll;
         readonly FlowLayoutPanel tools;
         readonly Label clock, date, hint;
+        bool updateReady;       // Windows har en opdatering klar
         readonly Btn overBtn, nextBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn;
         readonly Timer timer = new Timer { Interval = 1000 }, checkTimer = new Timer { Interval = 5000 }, newsTimer = new Timer { Interval = 10 * 60 * 1000 };
         bool allowClose;
@@ -1988,11 +2109,17 @@ namespace EasyDesktop
         void Tick()
         {
             string t = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture), d = DateTime.Now.ToString(L.T("dddd 'den' d. MMMM"), L.Culture);
-            if (clock.Text != t) clock.Text = t;
+            if (clock.Text != t)
+            {
+                clock.Text = t;
+                if (updateReady != Power.UpdateReady) { updateReady = !updateReady; ShowOff(); PlaceButtons(); }
+            }
             d = char.ToUpper(d[0]) + d.Substring(1);
             if (date.Text != d) date.Text = d;
             if (Collage.Page != pictureStep) { pictureStep = Collage.Page; UsePicture(); }
         }
+
+        void ShowOff() { offBtn.Text = L.T(updateReady ? "Opdater og sluk" : "Sluk"); }
 
         void PlaceButtons()
         {
@@ -2032,7 +2159,7 @@ namespace EasyDesktop
             BackColor = scroll.BackColor = Ui.Bg;
             ForeColor = clock.ForeColor = Ui.Txt;
             date.ForeColor = Ui.Dim;
-            offBtn.Text = L.T("Sluk");
+            ShowOff();
             doneBtn.Text = L.T("Gem og lås");
             overBtn.Text = L.T(board.Editing ? "Fortryd alt" : L.T("Start forfra"));
             picBtn.Text = L.T("Baggrund");
@@ -2259,10 +2386,12 @@ namespace EasyDesktop
 
         void TurnOff()
         {
-            using (var d = new ChoiceDialog(L.T("Sluk computeren"), L.T("Hvad vil du?"), new[] { L.T("Sluk"), L.T("Genstart"), L.T("Fortryd") }, new[] { "/s", "/r", "" }))
+            bool update = Power.UpdateReady;
+            using (var d = new ChoiceDialog(L.T("Sluk computeren"), L.T(update ? "Windows har en opdatering klar" : "Hvad vil du?"),
+                new[] { L.T(update ? "Opdater og sluk" : "Sluk"), L.T(update ? "Opdater og genstart" : "Genstart"), L.T("Fortryd") }, new[] { "/s", "/r", "" }))
             {
                 if (d.ShowDialog(this) != DialogResult.OK || d.Choice == "") return;
-                try { Process.Start(new ProcessStartInfo("shutdown.exe", d.Choice + " /t 0") { UseShellExecute = false, CreateNoWindow = true }); }
+                try { Power.Off(d.Choice == "/r", update); }
                 catch (Exception ex) { MessageBox.Show(this, ex.Message, "EasyDesktop"); }
             }
         }

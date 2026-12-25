@@ -22,6 +22,7 @@ En rolig startside til Windows 11, der fylder hele skærmen og har få, store ge
 - **Egne baggrundsbilleder**, der skifter på hel time
 - **Billederne, som Windows bruger:** steder fra hele verden fra Windows-spotlight, med stedets navn og et link til at læse mere
 - **En hel mappe med billeder**, vist som en collage med 10 ad gangen
+- **Windows-opdateringer:** knappen Sluk hedder **Opdater og sluk**, når Windows har en opdatering klar
 - **Sprog:** dansk, engelsk og tysk
 
 ## Første gang

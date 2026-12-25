@@ -22,6 +22,7 @@ A calm full-screen start page for Windows 11 with a few big shortcuts. You decid
 - **Your own background pictures**, changing on the hour
 - **The pictures Windows uses:** the places around the world from Windows spotlight, with the name of the place and a link to read more
 - **A whole folder of pictures**, shown as a collage of 10 at a time
+- **Windows updates:** the button for turning off says **Update and turn off** when Windows has an update ready
 - **Languages:** Danish, English and German
 
 ## Install
