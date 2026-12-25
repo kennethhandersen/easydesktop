@@ -28,14 +28,14 @@ using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
 [assembly: AssemblyProduct("EasyDesktop")]
-[assembly: AssemblyVersion("1.12.0.0")]
-[assembly: AssemblyFileVersion("1.12.0.0")]
+[assembly: AssemblyVersion("1.12.1.0")]
+[assembly: AssemblyFileVersion("1.12.1.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.12.0";
+        public const string Version = "1.12.1";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -873,7 +873,7 @@ namespace EasyDesktop
         public static string PictureFolder = "";    // en mappe, der laves collager af
         public static string Lang = "";     // tom = samme sprog som Windows
 
-        // Pinkode til Tilpas: "salt:kontroltal", tom = ingen. Ligger i sin egen fil, så den ikke kommer med i en backup.
+        // Pinkode til Tilpas og til at lukke programmet: "salt:kontroltal", tom = ingen. Ligger i sin egen fil, så den ikke kommer med i en backup.
         // Er koden glemt, slettes pin.txt. Den beskytter mod uheld og nysgerrighed, ikke mod en, der vil ind.
         public static string Pin = "";
         static readonly string PinFile = Path.Combine(Dir, "pin.txt");
@@ -2117,7 +2117,7 @@ namespace EasyDesktop
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
         {
             if (keys == (Keys.Control | Keys.Shift | Keys.T)) { if (!board.Editing && PinOk()) SetEditing(true); return true; }
-            if (keys == (Keys.Control | Keys.Shift | Keys.Q)) { Quit(); return true; }
+            if (keys == (Keys.Control | Keys.Shift | Keys.Q)) { if (board.Editing || PinOk()) Quit(); return true; }
             if (keys == Keys.Escape && board.CloseGroup()) return true;
             return base.ProcessCmdKey(ref msg, keys);
         }
@@ -2637,7 +2637,7 @@ namespace EasyDesktop
 
         public PinDialog(bool create) : base(L.T("Pinkode"), 380, create ? 280 : 190)
         {
-            Txt(L.T(create ? "Vælg en pinkode på 4-8 tal" : "Skriv pinkoden til Tilpas"), 14);
+            Txt(L.T(create ? "Vælg en pinkode på 4-8 tal" : "Skriv pinkoden"), 14);
             first = Digits(44);
             if (create) { Txt(L.T("Skriv den igen"), 104); second = Digits(134); }
             message = Txt("", create ? 184 : 94);
