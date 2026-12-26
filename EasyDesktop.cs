@@ -1468,6 +1468,7 @@ namespace EasyDesktop
     {
         bool over;
         public bool Main;
+        public string Symbol = "";      // "/s" = red turn-off icon, "/r" = yellow restart icon
 
         public Btn(string text, EventHandler click)
         {
@@ -1500,6 +1501,34 @@ namespace EasyDesktop
                 over || Focused ? Ui.Accent : Main ? Ui.Accent : Ui.Border, over || Focused ? 2 : 1);
             TextRenderer.DrawText(g, Text, Font, ClientRectangle, Main ? (Store.Dark ? Color.Black : Color.White) : Ui.Txt,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            if (Symbol == "/s" || Symbol == "/r") DrawSymbol(g);
+        }
+
+        void DrawSymbol(Graphics g)
+        {
+            bool restart = Symbol == "/r";
+            int s = Ui.U(34);
+            var r = new Rectangle(Ui.U(12), (Height - s) / 2, s, s);
+            var back = restart ? Color.FromArgb(245, 184, 0) : Color.FromArgb(208, 40, 40);
+            var front = restart ? Color.FromArgb(40, 32, 0) : Color.White;
+            Ui.Box(g, r, 8, back, back, 1);
+            float d = s * 0.5f, x = r.X + (s - d) / 2, y = r.Y + (s - d) / 2 + (restart ? 0 : s * 0.03f);
+            using (var p = new Pen(front, s * 0.09f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            {
+                if (!restart)
+                {
+                    g.DrawArc(p, x, y, d, d, -50, 280);
+                    g.DrawLine(p, x + d / 2, y - s * 0.06f, x + d / 2, y + d * 0.45f);
+                    return;
+                }
+                g.DrawArc(p, x, y, d, d, 0, 290);
+            }
+            // The arrow head where the circle ends, pointing along the circle
+            double a = 290 * Math.PI / 180;
+            float ex = x + d / 2 + (float)Math.Cos(a) * d / 2, ey = y + d / 2 + (float)Math.Sin(a) * d / 2, h = s * 0.17f;
+            float tx = -(float)Math.Sin(a), ty = (float)Math.Cos(a);
+            using (var b = new SolidBrush(front))
+                g.FillPolygon(b, new[] { new PointF(ex + tx * h * 1.3f, ey + ty * h * 1.3f), new PointF(ex - ty * h, ey + tx * h), new PointF(ex + ty * h, ey - tx * h) });
         }
     }
 
@@ -2785,6 +2814,7 @@ namespace EasyDesktop
             {
                 string value = values[i];
                 var b = new Btn(names[i], (s, e) => { Choice = value; DialogResult = DialogResult.OK; }).NoFocus();
+                b.Symbol = value;
                 b.SetBounds(Ui.U(20), Ui.U(56 + i * 62), ClientSize.Width - Ui.U(40), Ui.U(54));
                 Controls.Add(b);
             }
