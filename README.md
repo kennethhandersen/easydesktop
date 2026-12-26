@@ -99,3 +99,5 @@ The folder `web` holds a version that runs in the browser. It suits PCs where Sm
 ## Translate it
 
 The translations are plain text files in the folder `languages`. Copy `de.txt` to for example `sv.txt` and translate the text to the right of `=>`. The first line, `English`, is the name of the language.
+
+Made by Kenneth Andersen in Denmark
