@@ -3,7 +3,7 @@
 // Build it with the compiler that is already in Windows, in a folder with EasyDesktop.exe:
 //   %WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:library /reference:EasyDesktop.exe HelloAddon.cs
 // In EasyDesktop, press Ctrl+Shift+T, choose Add-ons and add HelloAddon.dll. Then add for example this line
-// to indstillinger.txt (Backup -> Open the folder with the files):
+// to settings.txt (Backup -> Open the folder with the files):
 //   ask=Bank,Shop
 
 using System;

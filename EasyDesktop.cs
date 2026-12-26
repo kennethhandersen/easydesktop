@@ -36,14 +36,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.19.1.0")]
-[assembly: AssemblyFileVersion("1.19.1.0")]
+[assembly: AssemblyVersion("1.20.0.0")]
+[assembly: AssemblyFileVersion("1.20.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.19.1";
+        public const string Version = "1.20.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -55,6 +55,7 @@ namespace EasyDesktop
         {
             try { SetProcessDPIAware(); } catch { }
             bool first;
+            // "one window" in Danish. An update waits for the old version by this name, so it cannot be changed.
             using (var mutex = new Mutex(true, "EasyDesktop.EtVindue", out first))
             {
                 // Just updated: wait for the old version to close
@@ -155,7 +156,7 @@ namespace EasyDesktop
     // =====================================================================
     class Shortcut
     {
-        public string Kind;     // web, app, fil (file), mappe (folder), mail (Outlook), gruppe (group) or nyheder (news, RSS)
+        public string Kind;     // web, app, file, folder, mail (Outlook), group or news (RSS)
         public string Name;
         public string Target;
         public const int Picture = 1, Small = 2, Column = 3;
@@ -167,8 +168,8 @@ namespace EasyDesktop
         public DateTime Opened;
         public readonly List<Shortcut> Children = new List<Shortcut>();     // only in a group
         public const int MaxChildren = 16;    // 4 x 4
-        public bool IsGroup { get { return Kind == "gruppe"; } }
-        public bool IsNews { get { return Kind == "nyheder"; } }
+        public bool IsGroup { get { return Kind == "group"; } }
+        public bool IsNews { get { return Kind == "news"; } }
         public List<Shortcut> News = new List<Shortcut>();     // the newest headlines; not saved
         public bool NewsFailed;
 
@@ -180,7 +181,10 @@ namespace EasyDesktop
 
         public IntPtr Window;   // the website's window while it is open
 
-        public Shortcut(string kind, string name, string target) { Kind = kind; Name = name; Target = target; }
+        public Shortcut(string kind, string name, string target) { Kind = English(kind); Name = name; Target = target; }
+
+        // The kinds had Danish names in the files before 1.20
+        static string English(string kind) { return kind == "fil" ? "file" : kind == "mappe" ? "folder" : kind == "gruppe" ? "group" : kind == "nyheder" ? "news" : kind; }
 
         public string ShellPath { get { return Kind == "app" ? "shell:AppsFolder\\" + Target : Target; } }
 
@@ -364,10 +368,10 @@ namespace EasyDesktop
     }
 
     // Own icons: a file with the name of the tile, e.g. internet.png or mail.png.
-    // They are in %AppData%\EasyDesktop\Ikoner or in the folder "icons" next to the program.
+    // They are in %AppData%\EasyDesktop\Icons or in the folder "icons" next to the program.
     static class OwnIcon
     {
-        static readonly string Dir = Path.Combine(Store.Dir, "Ikoner");
+        static string Dir { get { return Store.In(Store.Dir, "Icons"); } }
 
         static string FileName(string name)
         {
@@ -437,7 +441,7 @@ namespace EasyDesktop
         static string CacheFile(string url)
         {
             var u = new Uri(url);
-            return Path.Combine(Store.Local, "Logoer", u.Host + (u.IsDefaultPort ? "" : "-" + u.Port) + ".png");
+            return Path.Combine(Store.In(Store.Local, "Logos"), u.Host + (u.IsDefaultPort ? "" : "-" + u.Port) + ".png");
         }
 
         public static Image Cached(string url)
@@ -753,7 +757,7 @@ namespace EasyDesktop
         public const string Choice = "spotlight:";
         const string Source = "https://fd.api.iris.microsoft.com/v4/api/selection?&placement=88000820&bcnt=4&fmt=json&country={0}&locale={1}";
         const int Keep = 24;
-        static readonly string Dir = Path.Combine(Store.Local, "Steder");
+        static string Dir { get { return Store.In(Store.Local, "Places"); } }
         static readonly string ListFile = Path.Combine(Dir, "steder.txt");
         static DateTime lastTry = DateTime.MinValue;
 
@@ -945,6 +949,50 @@ namespace EasyDesktop
 
     static class Store
     {
+        // Before 1.20 the files and folders had Danish names. They are renamed, but the old ones can still be read.
+        static readonly Dictionary<string, string> OldNames = new Dictionary<string, string>
+        {
+            { "shortcuts.txt", "genveje.txt" }, { "settings.txt", "indstillinger.txt" }, { "Copies", "Kopier" }, { "Backgrounds", "Baggrunde" },
+            { "Icons", "Ikoner" }, { "Shortcuts", "Genveje" }, { "Logos", "Logoer" }, { "Places", "Steder" }, { "background.img", "baggrund.img" }
+        };
+        static readonly Dictionary<string, string> found = new Dictionary<string, string>();
+
+        static bool Exists(string path) { return File.Exists(path) || Directory.Exists(path); }
+
+        // The path of one of the files or folders above, with the old name if only that one is there
+        public static string In(string dir, string name)
+        {
+            string path = Path.Combine(dir, name), result;
+            lock (found)
+            {
+                if (found.TryGetValue(path, out result)) return result;
+                string old = Path.Combine(dir, OldNames[name]);
+                return found[path] = !Exists(path) && Exists(old) ? old : path;
+            }
+        }
+
+        public static string NewName(string name) { return OldNames.Where(n => n.Value == name).Select(n => n.Key).DefaultIfEmpty(name).First(); }
+
+        static void Rename(string dir)
+        {
+            foreach (var n in OldNames)
+                try
+                {
+                    string from = Path.Combine(dir, n.Value), to = Path.Combine(dir, n.Key);
+                    if (Exists(to)) continue;
+                    if (Directory.Exists(from)) Directory.Move(from, to); else if (File.Exists(from)) File.Move(from, to);
+                }
+                catch { }       // for example no right to change it; then the old name is used
+            try
+            {
+                string copies = Path.Combine(dir, "Copies");
+                if (Directory.Exists(copies))
+                    foreach (var f in Directory.GetFiles(copies, "genveje *.txt")) File.Move(f, Path.Combine(copies, "shortcuts" + Path.GetFileName(f).Substring(7)));
+            }
+            catch { }
+            lock (found) found.Clear();
+        }
+
         // What belongs to this PC only. Also the folder for everything else, unless a shared folder is given.
         public static readonly string Local = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EasyDesktop");
@@ -968,7 +1016,9 @@ namespace EasyDesktop
 
         static string FindDir()
         {
-            if (Shared == null) return Local;
+            Rename(Local);
+            Rename(SharedCopy);
+            if (Shared == null) return Local;       // a shared folder is renamed only when something is saved, so the other PCs can be updated first
             var watch = Stopwatch.StartNew();
             for (int i = 0; i < 5; i++)     // the network may not be ready right after Windows has started
             {
@@ -990,14 +1040,15 @@ namespace EasyDesktop
                 {
                     foreach (var d in new[] { "" }.Concat(BackupDirs))
                     {
-                        string from = Path.Combine(Dir, d), to = Path.Combine(SharedCopy, d);
+                        // The copy always has the new names
+                        string from = d == "" ? Dir : In(Dir, d), to = Path.Combine(SharedCopy, d);
                         var names = !Directory.Exists(from) ? new string[0] : d != "" ? Directory.GetFiles(from).Select(Path.GetFileName).ToArray() :
-                            new[] { ListFile, SettingsFile, PinFile }.Where(File.Exists).Select(Path.GetFileName).ToArray();
+                            new[] { ListFile, SettingsFile, PinFile }.Where(File.Exists).Select(f => NewName(Path.GetFileName(f))).ToArray();
                         Directory.CreateDirectory(to);
                         foreach (var f in Directory.GetFiles(to)) if (!names.Contains(Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)) File.Delete(f);
                         foreach (var n in names)
                         {
-                            var a = new FileInfo(Path.Combine(from, n));
+                            var a = new FileInfo(d == "" && OldNames.ContainsKey(n) ? In(Dir, n) : Path.Combine(from, n));
                             var b = new FileInfo(Path.Combine(to, n));
                             if (!b.Exists || a.Length != b.Length || a.LastWriteTimeUtc != b.LastWriteTimeUtc) a.CopyTo(b.FullName, true);
                         }
@@ -1011,7 +1062,7 @@ namespace EasyDesktop
         public static string Near(string file)
         {
             if (Shared == null || !file.StartsWith(Shared + "\\", StringComparison.OrdinalIgnoreCase)) return file;
-            string copy = Path.Combine(SharedCopy, file.Substring(Shared.Length + 1));
+            string copy = Path.Combine(SharedCopy, Regex.Replace(file.Substring(Shared.Length + 1), @"^Genveje\\", "Shortcuts\\"));
             return File.Exists(copy) ? copy : file;
         }
 
@@ -1020,27 +1071,28 @@ namespace EasyDesktop
         {
             foreach (var s in Shortcut.Flat(list))
             {
-                if (Shared == null && !s.Target.StartsWith("Genveje\\")) continue;     // from a package; otherwise the whole path is right
-                var m = Regex.Match(s.Target, @"(^|\\)Genveje\\([^\\]+)$");
-                string file = m.Success ? Path.Combine(Dir, "Genveje", m.Groups[2].Value) : "";
+                // On one PC the whole path is right, except from a package or from before the folder was renamed
+                if (Shared == null && !Regex.IsMatch(s.Target, @"^(Genveje|Shortcuts)\\") && !s.Target.StartsWith(Path.Combine(Dir, "Genveje") + "\\", StringComparison.OrdinalIgnoreCase)) continue;
+                var m = Regex.Match(s.Target, @"(^|\\)(Genveje|Shortcuts)\\([^\\]+)$");
+                string file = m.Success ? Path.Combine(In(Dir, "Shortcuts"), m.Groups[3].Value) : "";
                 if (m.Success && File.Exists(file)) s.Target = file;
             }
             return list;
         }
 
-        static readonly string ListFile = Path.Combine(Dir, "genveje.txt");
-        static readonly string SettingsFile = Path.Combine(Dir, "indstillinger.txt");
+        static string ListFile { get { return In(Dir, "shortcuts.txt"); } }
+        static string SettingsFile { get { return In(Dir, "settings.txt"); } }
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
-        static readonly string CopyDir = Path.Combine(Dir, "Kopier");
-        const string First = "# EasyDesktop", Last = "# slut";
+        static string CopyDir { get { return In(Dir, "Copies"); } }
+        const string First = "# EasyDesktop", Last = "# end", OldLast = "# slut";
         const int MaxCopies = 30;
 
         public static int TileSize;         // 0 small, 1 medium, 2 large
         public static bool Dark, FullScreen;
         public static string PictureFolder = "";    // a folder to make collages from
         public static string Lang = "";     // empty = same language as Windows
-        // Set only in indstillinger.txt: covers=1 (wide icons fill the tile), accent=#RRGGBB
+        // Chosen under Look. In settings.txt: covers=1 (wide icons fill the tile), accent=#RRGGBB
         public static bool Covers;
         public static string Accent = "";
 
@@ -1060,9 +1112,10 @@ namespace EasyDesktop
         public static bool BlackScreens;    // the other screens are black
         public static bool Moved { get { return Place.Any(p => p != null); } }
 
-        // The look is not in genveje.txt, so older versions can still read it
+        // The look is in settings.txt, so older versions can still read the list
         public static List<Shortcut> Looks(List<Shortcut> list)
         {
+            Found(list);        // an earlier version may have the old name of the folder with shortcut files
             foreach (var line in free)
             {
                 var p = line.Split(new[] { ' ' }, 3);
@@ -1138,7 +1191,12 @@ namespace EasyDesktop
 
         // Lines that are not ours, for example from an add-on. They are kept when saving.
         public static readonly List<string> Other = new List<string>();
-        static readonly string[] Known = { "stoerrelse", "moerk", "fuldskaerm", "sprog", "mappe", "covers", "accent", "topbar", "monitor", "monitor.black", "layout.screen", "clock", "buttons", "tile.small", "tile.picture", "tile.column", "tile.at",
+        // Names from before 1.20
+        static readonly Dictionary<string, string> OldKeys = new Dictionary<string, string>
+        {
+            { "stoerrelse", "tile.size" }, { "moerk", "view.dark" }, { "fuldskaerm", "view.full" }, { "sprog", "view.language" }, { "mappe", "view.background" }
+        };
+        static readonly string[] Known = { "tile.size", "view.dark", "view.full", "view.language", "view.background", "covers", "accent", "topbar", "monitor", "monitor.black", "layout.screen", "clock", "buttons", "tile.small", "tile.picture", "tile.column", "tile.at",
             "place.tiles", "place.list", "place.clock", "columns.tiles", "columns.list", "columns.clock" };
 
         // PIN for the editing view and for closing the program: "salt:checksum", empty = none. Kept in its own file, so it is not part of a backup.
@@ -1168,19 +1226,22 @@ namespace EasyDesktop
 
         public static List<Shortcut> Load()
         {
+            lock (found) found.Clear();     // another PC may have renamed the shared folder
             TileSize = 1; Dark = false; FullScreen = true; Lang = ""; PictureFolder = ""; Covers = false; Accent = ""; Other.Clear();
             Monitor = 0; BlackScreens = false; Screen = Size.Empty; TopBar = ShowClock = true; Buttons = DefaultButtons; small.Clear(); wide.Clear(); column.Clear(); free.Clear(); Array.Clear(Place, 0, Place.Length); Array.Clear(Columns, 0, Columns.Length);
             try
             {
                 if (File.Exists(SettingsFile))
-                    foreach (var line in File.ReadAllLines(SettingsFile, Encoding.UTF8))
+                    foreach (var text in File.ReadAllLines(SettingsFile, Encoding.UTF8))
                     {
-                        int n;
-                        if (line.StartsWith("stoerrelse=") && int.TryParse(line.Substring(11), out n)) TileSize = Math.Max(0, Math.Min(2, n));
-                        if (line.StartsWith("moerk=")) Dark = line.Substring(6) == "1";
-                        if (line.StartsWith("fuldskaerm=")) FullScreen = line.Substring(11) == "1";
-                        if (line.StartsWith("mappe=")) PictureFolder = line.Substring(6).Trim().Replace("windows:", Spotlight.Choice);     // "windows:" is from 1.8
-                        if (line.StartsWith("sprog=")) Lang = line.Substring(6).Trim();
+                        int n, at = text.IndexOf('=');
+                        string line = at > 0 && OldKeys.ContainsKey(text.Substring(0, at)) ? OldKeys[text.Substring(0, at)] + text.Substring(at) : text;
+                        string key = at > 0 ? line.Substring(0, line.IndexOf('=')) : "", value = at > 0 ? text.Substring(at + 1).Trim() : "";
+                        if (key == "tile.size" && int.TryParse(value, out n)) TileSize = Math.Max(0, Math.Min(2, n));
+                        if (key == "view.dark") Dark = value == "1";
+                        if (key == "view.full") FullScreen = value == "1";
+                        if (key == "view.background") PictureFolder = value.Replace("windows:", Spotlight.Choice);     // "windows:" is from 1.8
+                        if (key == "view.language") Lang = value;
                         ReadLayout(line);
                         if (line.StartsWith("covers=")) Covers = line.Substring(7).Trim() == "1";
                         if (line.StartsWith("accent=")) Accent = line.Substring(7).Trim();
@@ -1204,8 +1265,8 @@ namespace EasyDesktop
             {
                 new Shortcut("web", L.T("Internet"), L.Code == "da" ? "https://www.google.dk" : "https://www.google.com"),
                 Outlook.Default(),
-                new Shortcut("mappe", L.T("Pictures"), "shell:My Pictures"),
-                new Shortcut("mappe", L.T("Documents"), "shell:Personal")
+                new Shortcut("folder", L.T("Pictures"), "shell:My Pictures"),
+                new Shortcut("folder", L.T("Documents"), "shell:Personal")
             };
         }
 
@@ -1215,7 +1276,7 @@ namespace EasyDesktop
             try
             {
                 var lines = File.ReadAllLines(file, Encoding.UTF8);
-                if (lines.Length < 2 || lines[0] != First || lines[lines.Length - 1] != Last) return null;
+                if (lines.Length < 2 || lines[0] != First || (lines[lines.Length - 1] != Last && lines[lines.Length - 1] != OldLast)) return null;
                 // A line with a fourth field belongs to the group just above it
                 var list = new List<Shortcut>();
                 foreach (var line in lines)
@@ -1234,7 +1295,7 @@ namespace EasyDesktop
         // Newest first
         public static string[] Copies()
         {
-            try { return Directory.GetFiles(CopyDir, "genveje *.txt").OrderByDescending(f => f, StringComparer.Ordinal).ToArray(); }
+            try { return Directory.GetFiles(CopyDir, "*.txt").Where(f => Regex.IsMatch(Path.GetFileName(f), "^(shortcuts|genveje) ")).OrderByDescending(f => Path.GetFileName(f).Substring(Path.GetFileName(f).IndexOf(' ')), StringComparer.Ordinal).ToArray(); }
             catch { return new string[0]; }
         }
 
@@ -1243,13 +1304,14 @@ namespace EasyDesktop
             try
             {
                 if (Offline) throw new IOException(L.T("The shared folder cannot be reached."));
+                if (Shared != null) { Rename(Dir); Found(list); }
                 Directory.CreateDirectory(CopyDir);
                 foreach (var s in Shortcut.Flat(list)) OwnIcon.Commit(s);
                 var lines = new List<string> { First };
                 foreach (var s in list)
                 {
                     lines.Add(s.Kind + "\t" + Clean(s.Name) + "\t" + Clean(s.Target));
-                    lines.AddRange(s.Children.Select(c => c.Kind + "\t" + Clean(c.Name) + "\t" + Clean(c.Target) + "\ti gruppen"));
+                    lines.AddRange(s.Children.Select(c => c.Kind + "\t" + Clean(c.Name) + "\t" + Clean(c.Target) + "\tin group"));
                 }
                 lines.Add(Last);
 
@@ -1257,7 +1319,7 @@ namespace EasyDesktop
                 var old = Copies();
                 if (old.Length == 0 || !File.ReadAllLines(old[0], Encoding.UTF8).SequenceEqual(lines))
                 {
-                    File.WriteAllLines(Path.Combine(CopyDir, "genveje " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss", CultureInfo.InvariantCulture) + ".txt"),
+                    File.WriteAllLines(Path.Combine(CopyDir, "shortcuts " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss", CultureInfo.InvariantCulture) + ".txt"),
                         lines.ToArray(), new UTF8Encoding(false));
                     foreach (var f in Copies().Skip(MaxCopies)) File.Delete(f);
                 }
@@ -1266,8 +1328,8 @@ namespace EasyDesktop
                 File.WriteAllLines(temp, lines.ToArray(), new UTF8Encoding(false));
                 if (File.Exists(ListFile)) File.Delete(ListFile);
                 File.Move(temp, ListFile);
-                File.WriteAllText(SettingsFile, "stoerrelse=" + TileSize + "\r\nmoerk=" + (Dark ? "1" : "0") +
-                    "\r\nfuldskaerm=" + (FullScreen ? "1" : "0") + "\r\nsprog=" + Lang + "\r\nmappe=" + PictureFolder + "\r\n" +
+                File.WriteAllText(SettingsFile, "tile.size=" + TileSize + "\r\nview.dark=" + (Dark ? "1" : "0") +
+                    "\r\nview.full=" + (FullScreen ? "1" : "0") + "\r\nview.language=" + Lang + "\r\nview.background=" + PictureFolder + "\r\n" +
                     (Covers ? "covers=1\r\n" : "") + (Accent != "" ? "accent=" + Accent + "\r\n" : "") + LayoutLines(list) + string.Concat(Other.Select(o => o + "\r\n")), new UTF8Encoding(false));
                 if (Pin != "") File.WriteAllText(PinFile, Pin); else File.Delete(PinFile);
                 CopyShared();
@@ -1281,8 +1343,8 @@ namespace EasyDesktop
         }
 
         // Own pictures first, otherwise background.png/jpg next to the program
-        static readonly string PictureDir = Path.Combine(Dir, "Baggrunde");
-        static readonly string OldPicture = Path.Combine(Dir, "baggrund.img");      // from version 1.0
+        static string PictureDir { get { return In(Dir, "Backgrounds"); } }
+        static string OldPicture { get { return In(Dir, "background.img"); } }      // from version 1.0
 
         static string[] PictureFiles()
         {
@@ -1342,7 +1404,7 @@ namespace EasyDesktop
         {
             string ext = Path.GetExtension(file).ToLowerInvariant();
             if (ext != ".lnk" && ext != ".url") return file;
-            string dir = Path.Combine(Dir, "Genveje");
+            string dir = In(Dir, "Shortcuts");
             Directory.CreateDirectory(dir);
             string copy = Path.Combine(dir, Path.GetFileName(file));
             if (string.Equals(copy, file, StringComparison.OrdinalIgnoreCase)) return file;
@@ -1354,18 +1416,18 @@ namespace EasyDesktop
 
         // ---------- Backup: everything in one zip file that can also be restored on another PC ----------
 
-        static readonly string[] BackupDirs = { "Baggrunde", "Ikoner", "Genveje" };
+        static readonly string[] BackupDirs = { "Backgrounds", "Icons", "Shortcuts" };
 
         public static void Backup(string file)
         {
             string temp = file + ".new";
             using (var zip = new ZipArchive(File.Create(temp), ZipArchiveMode.Create))
             {
-                foreach (var f in new[] { ListFile, SettingsFile }) if (File.Exists(f)) Put(zip, f, Path.GetFileName(f));
+                foreach (var f in new[] { ListFile, SettingsFile }) if (File.Exists(f)) Put(zip, f, NewName(Path.GetFileName(f)));
                 foreach (var d in BackupDirs)
-                    if (Directory.Exists(Path.Combine(Dir, d)))
-                        foreach (var f in Directory.GetFiles(Path.Combine(Dir, d))) Put(zip, f, d + "/" + Path.GetFileName(f));
-                if (File.Exists(OldPicture)) Put(zip, OldPicture, "Baggrunde/000.jpg");
+                    if (Directory.Exists(In(Dir, d)))
+                        foreach (var f in Directory.GetFiles(In(Dir, d))) Put(zip, f, d + "/" + Path.GetFileName(f));
+                if (File.Exists(OldPicture)) Put(zip, OldPicture, "Backgrounds/000.jpg");
             }
             if (File.Exists(file)) File.Delete(file);
             File.Move(temp, file);
@@ -1379,6 +1441,7 @@ namespace EasyDesktop
         // Restores a backup (zip) or just a list of shortcuts (txt). Returns false if the file is neither.
         public static bool Restore(string file)
         {
+            if (Shared != null) Rename(Dir);
             bool zipped = Path.GetExtension(file).ToLowerInvariant() == ".zip";
             string temp = Path.Combine(Dir, "Restoring");
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
@@ -1386,13 +1449,14 @@ namespace EasyDesktop
             try
             {
                 // Unpack next to it first, and take only the files and folders that belong
-                if (!zipped) File.Copy(file, Path.Combine(temp, "genveje.txt"));
+                if (!zipped) File.Copy(file, Path.Combine(temp, "shortcuts.txt"));
                 else using (var zip = new ZipArchive(File.OpenRead(file), ZipArchiveMode.Read))
                     foreach (var e in zip.Entries)
                     {
                         var part = e.FullName.Replace('\\', '/').Split('/');
+                        part[0] = NewName(part[0]);     // older backups
                         string to = null;
-                        if (part.Length == 1 && (part[0] == "genveje.txt" || part[0] == "indstillinger.txt")) to = Path.Combine(temp, part[0]);
+                        if (part.Length == 1 && (part[0] == "shortcuts.txt" || part[0] == "settings.txt")) to = Path.Combine(temp, part[0]);
                         if (part.Length == 2 && BackupDirs.Contains(part[0]) && part[1] != "" && part[1] == Path.GetFileName(part[1]) && part[1] != "..")
                             to = Path.Combine(temp, part[0], part[1]);
                         if (to == null) continue;
@@ -1400,27 +1464,27 @@ namespace EasyDesktop
                         using (var from = e.Open()) using (var o = File.Create(to)) from.CopyTo(o);
                     }
 
-                var list = Read(Path.Combine(temp, "genveje.txt"));
+                var list = Read(Path.Combine(temp, "shortcuts.txt"));
                 if (list == null) return false;
 
                 // Copied shortcut files are in another user's folder if the backup is from another PC
                 foreach (var s in Shortcut.Flat(list))
                 {
-                    var m = Regex.Match(s.Target, @"\\EasyDesktop\\Genveje\\([^\\]+)$");
-                    if (m.Success) s.Target = Path.Combine(Dir, "Genveje", m.Groups[1].Value);
+                    var m = Regex.Match(s.Target, @"\\EasyDesktop\\(Genveje|Shortcuts)\\([^\\]+)$");
+                    if (m.Success) s.Target = Path.Combine(In(Dir, "Shortcuts"), m.Groups[2].Value);
                 }
                 if (zipped)
                 {
                     foreach (var d in BackupDirs)
                     {
-                        string from = Path.Combine(temp, d), to = Path.Combine(Dir, d);
-                        if (d != "Genveje" && Directory.Exists(to)) Directory.Delete(to, true);     // old copies still use the files in Genveje
+                        string from = Path.Combine(temp, d), to = In(Dir, d);
+                        if (d != "Shortcuts" && Directory.Exists(to)) Directory.Delete(to, true);     // old copies still use the files in Shortcuts
                         if (!Directory.Exists(from)) continue;
                         Directory.CreateDirectory(to);
                         foreach (var f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
                     }
                     File.Delete(OldPicture);
-                    string settings = Path.Combine(temp, "indstillinger.txt");
+                    string settings = Path.Combine(temp, "settings.txt");
                     if (File.Exists(settings)) { File.Copy(settings, SettingsFile, true); Load(); }
                 }
                 return Save(list);
@@ -3010,7 +3074,17 @@ namespace EasyDesktop
             top.Resize += (s, e) => PlaceButtons();
 
             sizeBtn = new Btn("", (s, e) => { Store.TileSize = (Store.TileSize + 1) % 3; ShowAll(); }).NoFocus();
-            lookBtn = new Btn("", (s, e) => { Store.Dark = !Store.Dark; ShowAll(); }).NoFocus();
+            lookBtn = new Btn("", (s, e) =>
+            {
+                using (var d = new LookDialog()) if (d.ShowDialog(this) != DialogResult.OK) return;
+                // The icons are made again, because wide pictures may now fill their tiles or not
+                foreach (var i in Shortcut.Flat(Items))
+                {
+                    if (i.Icon != null) { i.Icon.Dispose(); i.Icon = null; }
+                    if (i.Cover != null) { i.Cover.Dispose(); i.Cover = null; }
+                }
+                ShowAll();
+            }).NoFocus();
             fullBtn = new Btn("", (s, e) => { Store.FullScreen = !Store.FullScreen; ShowAll(); }).NoFocus();
             autoBtn = new Btn("", (s, e) => ToggleAuto()).NoFocus();
             picBtn = new Btn(L.T("Background"), (s, e) => PickPicture()).NoFocus();
@@ -3264,7 +3338,7 @@ namespace EasyDesktop
             Tick();
             PlaceButtons();
             sizeBtn.Text = L.T(new[] { "Size: Small", "Size: Medium", "Size: Large" }[Store.TileSize]);
-            lookBtn.Text = L.T(Store.Dark ? "Look: Dark" : "Look: Light");
+            lookBtn.Text = L.T("Look");
             fullBtn.Text = L.T(Store.FullScreen ? "Full screen: Yes" : "Full screen: No");
             autoBtn.Text = L.T(Store.AutoStart ? "Start with Windows: Yes" : "Start with Windows: No");
 
@@ -3329,7 +3403,7 @@ namespace EasyDesktop
             if (!IsHandleCreated || WindowState == FormWindowState.Minimized) return true;
             var size = ClientSize;
             int bottom = board.RowHeight;
-            string key = "mappe|" + folder + "|" + Collage.Page + "|" + size + "|" + bottom + "|" + Store.TopBar;
+            string key = "folder|" + folder + "|" + Collage.Page + "|" + size + "|" + bottom + "|" + Store.TopBar;
             if (key == pictureFile) return true;
             pictureFile = key;
             Collage.Make(folder, Collage.Page, size, Store.TopBar ? top.Height : 0, bottom, this, img =>
@@ -3380,14 +3454,14 @@ namespace EasyDesktop
         void PickPicture()
         {
             using (var d = new ChoiceDialog(L.T("Background"), L.T("What should the background be?"), 
-                new[] { L.T("Choose one or more pictures"), L.T("Choose a folder of pictures"), L.T("Places around the world"), L.T("Remove my pictures") }, new[] { "choose", "mappe", "windows", "remove" }))
+                new[] { L.T("Choose one or more pictures"), L.T("Choose a folder of pictures"), L.T("Places around the world"), L.T("Remove my pictures") }, new[] { "choose", "folder", "windows", "remove" }))
             using (var f = new OpenFileDialog { Title = L.T("Choose one or more pictures"), Multiselect = true, Filter = L.T("Pictures") + "|*.jpg;*.jpeg;*.png;*.bmp" })
                 try
                 {
                     if (d.ShowDialog(this) != DialogResult.OK) return;
                     if (d.Choice == "choose" && f.ShowDialog(this) != DialogResult.OK) return;
                     noPictures = "";
-                    if (d.Choice == "mappe")
+                    if (d.Choice == "folder")
                     {
                         using (var m = new FolderBrowserDialog { Description = L.T("10 pictures at a time, subfolders included. They change every 15 minutes."), SelectedPath = Store.PictureFolder == Spotlight.Choice ? "" : Store.PictureFolder })
                         {
@@ -3444,7 +3518,7 @@ namespace EasyDesktop
             string what;
             using (var d = new ChoiceDialog(L.T("Backup"), L.T("What would you like to do?"),
                 new[] { L.T("Save a backup"), L.T("Restore a backup"), L.T("Go back to an earlier version"), L.T("Open the folder with the files") },
-                new[] { "save", "load", "copy", "mappe" }))
+                new[] { "save", "load", "copy", "folder" }))
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 what = d.Choice;
@@ -3452,7 +3526,7 @@ namespace EasyDesktop
             try
             {
                 if (what == "copy") PickCopy();
-                else if (what == "mappe")
+                else if (what == "folder")
                 {
                     Directory.CreateDirectory(Store.Dir);
                     Process.Start("explorer.exe", "\"" + Store.Dir + "\"");
@@ -3605,9 +3679,9 @@ namespace EasyDesktop
                 if (Directory.Exists(path))
                 {
                     string name = Path.GetFileName(path.TrimEnd('\\'));
-                    Add(new Shortcut("mappe", name.Length > 0 ? name : path, path));
+                    Add(new Shortcut("folder", name.Length > 0 ? name : path, path));
                 }
-                else Add(new Shortcut("fil", Path.GetFileNameWithoutExtension(path), Store.Keep(path)));
+                else Add(new Shortcut("file", Path.GetFileNameWithoutExtension(path), Store.Keep(path)));
             }
             catch (Exception ex) { MessageBox.Show(this, L.T("It could not be added.\n\n") + ex.Message, "EasyDesktop"); }
         }
@@ -3616,13 +3690,13 @@ namespace EasyDesktop
         {
             string what;
             using (var d = new ChoiceDialog(L.T("Add shortcut"), L.T("What would you like to add?"),
-                new[] { L.T("Program"), L.T("Website"), L.T("Folder"), L.T("File"), L.T("Favourites together in one tile"), L.T("News or sport") }, new[] { "app", "web", "mappe", "fil", "gruppe", "nyheder" }))
+                new[] { L.T("Program"), L.T("Website"), L.T("Folder"), L.T("File"), L.T("Favourites together in one tile"), L.T("News or sport") }, new[] { "app", "web", "folder", "file", "group", "news" }))
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 what = d.Choice;
             }
-            if (what == "gruppe") EditGroup(null);
-            else if (what == "nyheder") AddNews();
+            if (what == "group") EditGroup(null);
+            else if (what == "news") AddNews();
             else if (what == "app")
                 using (var d = new AppDialog()) { if (d.ShowDialog(this) == DialogResult.OK) Add(d.Result); }
             else if (what == "web")
@@ -3630,7 +3704,7 @@ namespace EasyDesktop
                 var s = new Shortcut("web", "", "");
                 using (var d = new EditDialog(s)) if (d.ShowDialog(this) == DialogResult.OK) Add(s);
             }
-            else if (what == "fil")
+            else if (what == "file")
                 using (var d = new OpenFileDialog { Title = L.T("Choose a file"), DereferenceLinks = false })
                 { if (d.ShowDialog(this) == DialogResult.OK) AddPath(d.FileName); }
             else
@@ -3646,7 +3720,7 @@ namespace EasyDesktop
                 all.Select(a => a[0]).Concat(new[] { L.T("Another site (RSS)") }).ToArray(), all.Select(a => a[1]).Concat(new[] { "" }).ToArray()))
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                s = new Shortcut("nyheder", d.Choice == "" ? "" : all.First(a => a[1] == d.Choice)[0], d.Choice);
+                s = new Shortcut("news", d.Choice == "" ? "" : all.First(a => a[1] == d.Choice)[0], d.Choice);
             }
             if (s.Target == "")
                 using (var d = new EditDialog(s)) if (d.ShowDialog(this) != DialogResult.OK) return;
@@ -3663,7 +3737,7 @@ namespace EasyDesktop
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 if (g == null)
                 {
-                    g = new Shortcut("gruppe", "", "-");
+                    g = new Shortcut("group", "", "-");
                     int at = Items.FindIndex(i => d.Chosen.Contains(i));
                     Items.Insert(at < 0 ? Items.Count : at, g);
                 }
@@ -3742,10 +3816,12 @@ namespace EasyDesktop
         internal readonly Shortcut Item;
         internal AddonTile(Shortcut s) { Item = s; }
         public string Name { get { return Item.Name; } }
-        // web (website), app (Windows app), fil (file or program), mappe (folder) or mail
-        public string Kind { get { return Item.Kind; } }
+        // web (website), app (Windows app), fil (file or program), mappe (folder) or mail. The old names, so existing add-ons still work.
+        public string Kind { get { return Item.Kind == "file" ? "fil" : Item.Kind == "folder" ? "mappe" : Item.Kind; } }
+        // The same in English: web, app, file, folder or mail
+        public string Type { get { return Item.Kind; } }
         // The address, the id of the app, or the path of the file
-        public string Target { get { return Item.Kind == "fil" ? Store.Near(Item.Target) : Item.Target; } }
+        public string Target { get { return Item.Kind == "file" ? Store.Near(Item.Target) : Item.Target; } }
     }
 
     // What an add-on can use from the program. Call it only from the window's thread.
@@ -3762,7 +3838,7 @@ namespace EasyDesktop
         // da, de, en ...
         public string Language { get { return L.Code; } }
 
-        // A line "name=value" in indstillinger.txt, or an empty text
+        // A line "name=value" in settings.txt, or an empty text
         public string Setting(string name)
         {
             string line = Store.Other.FirstOrDefault(o => o.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase));
@@ -3809,7 +3885,7 @@ namespace EasyDesktop
         }
 
         // An add-on is a .dll, or a package: a .zip with one or more in the folder "addons". A package can also hold
-        // the same files as a backup (genveje.txt, Ikoner ...), so shortcuts and background come with it.
+        // the same files as a backup (shortcuts.txt, Icons ...), so shortcuts and background come with it.
         static Dictionary<string, byte[]> Read(string file)
         {
             var found = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
@@ -3834,7 +3910,7 @@ namespace EasyDesktop
         public static bool HasSetup(string file)
         {
             if (!file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return false;
-            using (var from = File.OpenRead(file)) using (var zip = new ZipArchive(from, ZipArchiveMode.Read)) return zip.GetEntry("genveje.txt") != null;
+            using (var from = File.OpenRead(file)) using (var zip = new ZipArchive(from, ZipArchiveMode.Read)) return zip.GetEntry("shortcuts.txt") != null || zip.GetEntry("genveje.txt") != null;
         }
 
         public static void Install(string file)
@@ -4073,6 +4149,37 @@ namespace EasyDesktop
             };
             box.DoubleClick += pick;
             Buttons(L.T("Restore"), pick);
+        }
+    }
+
+    // Light or dark, the colour for markings and buttons, and wide pictures
+    class LookDialog : Dialog
+    {
+        string accent = Store.Accent;
+
+        public LookDialog() : base(L.T("Look"), 520, 270)
+        {
+            var light = new RadioButton { Text = L.T("Light"), AutoSize = true, Checked = !Store.Dark, Location = new Point(Ui.U(24), Ui.U(20)) };
+            var dark = new RadioButton { Text = L.T("Dark"), AutoSize = true, Checked = Store.Dark, Location = new Point(Ui.U(180), Ui.U(20)) };
+            Txt(L.T("Colour for markings and buttons"), 66);
+            var now = new Panel { Bounds = new Rectangle(Ui.U(24), Ui.U(98), Ui.U(42), Ui.U(42)), BackColor = Ui.Accent };
+            var normal = new Btn(L.T("Standard colour"), (s, e) => { accent = ""; now.BackColor = Ui.Card; });
+            var pick = new Btn(L.T("Choose a colour"), (s, e) =>
+            {
+                using (var d = new ColorDialog { FullOpen = true, Color = accent == "" ? Ui.Accent : now.BackColor })
+                    if (d.ShowDialog(this) == DialogResult.OK) { now.BackColor = d.Color; accent = "#" + (d.Color.ToArgb() & 0xFFFFFF).ToString("X6"); }
+            });
+            pick.Location = new Point(Ui.U(78), Ui.U(98));
+            normal.Location = new Point(pick.Right + Ui.U(10), Ui.U(98));
+            var covers = new CheckBox { Text = L.T("Wide icons, for example of games, fill the tile"), AutoSize = true, Checked = Store.Covers, Location = new Point(Ui.U(24), Ui.U(160)) };
+            Controls.AddRange(new Control[] { light, dark, now, pick, normal, covers });
+            Buttons(L.T("OK"), (s, e) =>
+            {
+                Store.Dark = dark.Checked;
+                Store.Accent = accent;
+                Store.Covers = covers.Checked;
+                DialogResult = DialogResult.OK;
+            });
         }
     }
 

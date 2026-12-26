@@ -43,6 +43,7 @@ Everything is set in the editing view (Ctrl+Shift+T) and saved with **Save and l
 - **Drag an icon** to a place of its own anywhere on the screen, or to the list to make it small. Drag it back to the tiles to make it large again. Favourites opened from one tile can be moved the same way.
 - **Add** is in the menu at the top. A block with nothing in it disappears by itself, and comes back when something new is added.
 - **Several columns:** Choose **Add → Favourites together in one tile**, and then **A column that is always open**. The column is moved as one, and you can drop more shortcuts in it.
+- **Look:** Light or dark, your own colour for markings and buttons, and if wide icons, for example of games, fill their tiles.
 - **Edit → Show as:** Choose if a shortcut is a tile with an icon, a tile filled by a picture (**Choose picture**), or a small shortcut in the list.
 - **Menu to the bottom** moves the menu if it covers something. It hides while you drag.
 - **Standard layout** puts everything back.
@@ -85,12 +86,7 @@ EasyDesktop.exe --folder "\\server\share\easydesktop"
 - Let ordinary users only read the folder, so only you can change it. A PIN helps too.
 - Every PC keeps a copy, which is used if the server cannot be reached. Nothing can be changed meanwhile.
 
-Two settings can be added to `indstillinger.txt` in the folder:
-
-| Line | What it does |
-|---|---|
-| `covers=1` | A wide icon, for example a picture of a game, fills the tile |
-| `accent=#E0262B` | Your own colour for markings and buttons |
+Before 1.20 some files in the folder had Danish names. The first PC that saves with a newer version renames them, so update all the PCs first.
 
 ## Add-ons
 
@@ -102,7 +98,7 @@ You can build on EasyDesktop without changing it. An add-on is a `.dll` file in 
 
 **To share one:** Put it in your own repo on GitHub with the topic `easydesktop-addon`, so others can find it in the [list of add-ons](https://github.com/topics/easydesktop-addon). Nobody checks what is in that list, so look at the code before you use one. You can also just send the `.dll` file, or make a package: a `.zip` with the `.dll` in a folder called `addons`. If you put the files from a backup in the same `.zip`, your shortcuts, icons and background come with it.
 
-An add-on can react when a tile is clicked, ask a question, show its own windows and have its own settings in `indstillinger.txt`. The template is [HelloAddon.cs](examples/HelloAddon.cs), built with the compiler that is already in Windows.
+An add-on can react when a tile is clicked, ask a question, show its own windows and have its own settings in `settings.txt`. The template is [HelloAddon.cs](examples/HelloAddon.cs), built with the compiler that is already in Windows.
 
 An add-on is a program and can do everything you can do on the PC. Use only add-ons from someone you trust.
 

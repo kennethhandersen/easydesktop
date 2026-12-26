@@ -35,36 +35,38 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 
 ## Data on the PC
 
-`%AppData%\EasyDesktop`: `genveje.txt` (type, name, target separated by tabs; a fourth field means that the line belongs to the group above it), `indstillinger.txt` (settings), `pin.txt`, and the folders `Kopier` (copies), `Baggrunde` (backgrounds), `Ikoner` (icons), `Genveje` (shortcut files), `Logoer` (logos) and `Steder` (Windows spotlight pictures; Microsoft's service is not documented and may change). The names and the words inside the files are Danish because existing installations and backups use them, so **do not rename them**. New versions must be able to read old files. A backup is a zip with the same files and folders (without `pin.txt`, `Kopier` and `Logoer`).
+`%AppData%\EasyDesktop`: `shortcuts.txt` (type, name, target separated by tabs; a fourth field means that the line belongs to the group above it), `settings.txt` (settings), `pin.txt`, and the folders `Copies`, `Backgrounds`, `Icons`, `Shortcuts` (shortcut files), `Logos` and `Places` (Windows spotlight pictures; Microsoft's service is not documented and may change). Before 1.20 the files, the folders and the words in them had Danish names (`Store.OldNames`, `Store.OldKeys`, `Shortcut.English`). **They must still be readable**, because backups, packages and shared folders use them. Do not rename anything again. A backup is a zip with the same files and folders (without `pin.txt`, `Copies` and `Logos`).
 
 ## Layout
 
 - Three blocks on the board: tiles, the list of small shortcuts, and the clock (only without the top bar). The places are in `Store.Place`, from 0 to 1, so they fit any screen; null means that the program finds the place.
-- The layout is only in `indstillinger.txt` (`topbar`, `clock`, `buttons`, `layout.screen`, `place.*`, `columns.*`, `tile.small`, `tile.picture`, `tile.column`, `tile.at`), never in `genveje.txt`, so older versions can still read the shortcuts. The look belongs to the name of the tile.
+- The layout is only in `settings.txt` (`topbar`, `clock`, `buttons`, `layout.screen`, `place.*`, `columns.*`, `tile.small`, `tile.picture`, `tile.column`, `tile.at`), never in `shortcuts.txt`, so older versions can still read the shortcuts. The look belongs to the name of the tile.
 - A tile with `Shortcut.At` has a place of its own. `Board.Zoom` scales everything on the board when the screen is not `layout.screen`, so sizes in `Board` use `U()`, not `Ui.U()`.
 - With a layout of its own, the board has the same size while editing as in daily use, and the menu lies on top of it. `AutoScroll` is turned on in `FitBoard` only when the tiles do not fit; otherwise Windows can get stuck with both scroll bars.
-- `monitor` (1 = the main screen, then from left to right) and `monitor.black` are in `indstillinger.txt` too. The black windows must never take the focus.
+- `monitor` (1 = the main screen, then from left to right) and `monitor.black` are in `settings.txt` too. The black windows must never take the focus.
 - Without these lines, daily use must look exactly as before.
 
 ## Shared folder (`--folder`)
 
 - `Store.Dir` is then the shared folder, with the same files as above. `Store.Local` is always `%AppData%\EasyDesktop` and holds what belongs to the PC (logos, places, `Shared copy`).
 - Without `--folder`, `covers`, `accent` and add-ons, everything must work exactly as in ordinary use.
+- A shared folder is renamed only when something is saved (`Store.Rename`), never just by starting.
 - If the folder cannot be reached at start, `Store.Offline` is true: `Shared copy` is shown and nothing can be saved.
 - The PCs may be reset at every restart (Deep Freeze), so nothing important may be kept only in `Store.Local`.
 
 ## Add-ons (`addons`)
 
+- `AddonTile.Kind` still gives the old names `fil` and `mappe`; `Type` gives them in English.
 - `Addon`, `AddonHost` and `AddonTile` are the only public types. Others build on them: **add members, but never change or remove any**.
 - What only some need (games, accounts, clubs) belongs in an add-on, not in this program. No game pictures or club logos in this repo.
 - Add-ons are loaded only from `addons` next to the program, never from the shared folder.
 - A package is a `.zip` with `addons/*.dll` and, if wanted, the same files as a backup. Others make them, so the form must not change. Nothing is installed without asking first.
-- Unknown lines in `indstillinger.txt` belong to add-ons and are kept when saving.
+- Unknown lines in `settings.txt` belong to add-ons and are kept when saving.
 - `examples/HelloAddon.cs` must always build. It is also inside the program as the template that users can save, and `SaveTemplate` replaces the name and the address in it.
 
 ## Web version (`web`)
 
 - Plain HTML, CSS and JavaScript without a build step in `web/public`; small helpers in `web/functions/api` fetch news, places and logos. They run both as Cloudflare Pages Functions and through `web/worker.js`, which the **Deploy to Cloudflare** button uses. A new helper must be added in `worker.js` too.
-- Same format as the Windows version: `genveje.txt` and the backup zip must work both ways. If the format changes in one place, change it in the other too.
+- Same format as the Windows version: `shortcuts.txt` and the backup zip must work both ways. If the format changes in one place, change it in the other too.
 - Texts are written with `T('English')` and translated in `web/public/languages.js`. It has its own version in `VERSION` in `app.js`.
 - Text from users and feeds is inserted only with `textContent`, and addresses must go through `safe()` or `publicUrl()`.

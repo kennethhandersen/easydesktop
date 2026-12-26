@@ -1,7 +1,7 @@
 // EasyDesktop on the web - big shortcuts, locked in daily use. Follows the Windows version (EasyDesktop.cs) and reads the same backup files.
 // The texts are in English and are also the keys to the translations in languages.js.
 'use strict';
-const VERSION = '1.2.0', MAX = 16;
+const VERSION = '1.3.0', MAX = 16;
 const $ = q => document.querySelector(q);
 const el = (tag, o = {}, ...children) => { const e = Object.assign(document.createElement(tag), o); e.append(...children); return e; };
 const button = (text, click, cls = '') => el('button', { type: 'button', textContent: text, onclick: click, className: cls });
@@ -36,13 +36,13 @@ async function all(name) {
 }
 async function replaceStore(name, pairs) { await store(name, 'readwrite', s => { s.clear(); pairs.forEach(([k, v]) => s.put(v, k)); }); }
 
-// Same format as genveje.txt in the Windows version
-const KINDS = { gruppe: 'group', nyheder: 'news' }, kindOut = t => Object.keys(KINDS).find(k => KINDS[k] === t) || t;     // in the file they have Danish names
+// Same format as shortcuts.txt in the Windows version
+const KINDS = { gruppe: 'group', nyheder: 'news', fil: 'file', mappe: 'folder' };     // Danish names from before 1.20
 const clean = s => String(s).replace(/\s+/g, ' ').trim();
-const write = l => ['# EasyDesktop', ...l.flatMap(f => [[kindOut(f.type), clean(f.name), clean(f.target)].join('\t'), ...(f.children || []).map(b => [kindOut(b.type), clean(b.name), clean(b.target), 'i gruppen'].join('\t'))]), '# slut'].join('\r\n') + '\r\n';
+const write = l => ['# EasyDesktop', ...l.flatMap(f => [[f.type, clean(f.name), clean(f.target)].join('\t'), ...(f.children || []).map(b => [b.type, clean(b.name), clean(b.target), 'in group'].join('\t'))]), '# end'].join('\r\n') + '\r\n';
 function read(text) {
   const l = String(text || '').replace(/^\ufeff/, '').trim().split(/\r?\n/);
-  if (l[0] !== '# EasyDesktop' || l[l.length - 1] !== '# slut') return null;
+  if (l[0] !== '# EasyDesktop' || !['# end', '# slut'].includes(l[l.length - 1])) return null;
   const out = [];
   for (const line of l) {
     const p = line.split('\t');
@@ -367,23 +367,24 @@ async function backup() {
     if (v === 'save') {
       await saveAll();
       const u = async b => new Uint8Array(await b.arrayBuffer()), t = s => new TextEncoder().encode(s), f = {
-        'genveje.txt': t(write(tiles)),
-        'indstillinger.txt': t(`stoerrelse=${settings.size}\r\nmoerk=${+settings.dark}\r\nfuldskaerm=1\r\nsprog=${settings.language}\r\nmappe=${settings.background === 'places' ? 'spotlight:' : ''}\r\nweb=${settings.background}\r\n`)
+        'shortcuts.txt': t(write(tiles)),
+        'settings.txt': t(`tile.size=${settings.size}\r\nview.dark=${+settings.dark}\r\nview.full=1\r\nview.language=${settings.language}\r\nview.background=${settings.background === 'places' ? 'spotlight:' : ''}\r\nweb=${settings.background}\r\n`)
       };
-      for (const [k, b] of await all('pictures')) f[`Baggrunde/${k}.jpg`] = await u(b);
-      for (const [k, b] of await all('icons')) f[`Ikoner/${k.replace(/[\\/:*?"<>|]/g, '_')}.png`] = await u(b);
+      for (const [k, b] of await all('pictures')) f[`Backgrounds/${k}.jpg`] = await u(b);
+      for (const [k, b] of await all('icons')) f[`Icons/${k.replace(/[\\/:*?"<>|]/g, '_')}.png`] = await u(b);
       const a = el('a', { href: URL.createObjectURL(Zip.write(f)), download: `EasyDesktop backup ${new Date().toISOString().slice(0, 10)}.zip` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     }
     if (v === 'load') {
       const [file] = await pickFiles('.zip,.txt,application/zip,text/plain'); if (!file) return;
-      const buf = await file.arrayBuffer(), zip = new Uint8Array(buf)[0] === 80, f = zip ? await Zip.read(buf) : { 'genveje.txt': new Uint8Array(buf) }, text = n => f[n] ? new TextDecoder().decode(f[n]) : '';
-      const l = read(text('genveje.txt')); if (!l) { await tell(T('The file is not a backup from EasyDesktop.')); return; }
+      const buf = await file.arrayBuffer(), zip = new Uint8Array(buf)[0] === 80, f = zip ? await Zip.read(buf) : { 'shortcuts.txt': new Uint8Array(buf) }, old = { 'shortcuts.txt': 'genveje.txt', 'settings.txt': 'indstillinger.txt', Backgrounds: 'Baggrunde', Icons: 'Ikoner' }, text = n => (f[n] ||= f[old[n]]) ? new TextDecoder().decode(f[n]) : '';
+      const l = read(text('shortcuts.txt')); if (!l) { await tell(T('The file is not a backup from EasyDesktop.')); return; }
       if (!await ask(T('Replace what is here now with the backup?'))) return;
       if (zip) {
-        const m = (folder, type) => Object.keys(f).filter(k => k.startsWith(folder + '/') && k.length > folder.length + 1).sort().map(k => [k.slice(folder.length + 1).replace(/\.\w+$/, '').toLowerCase(), new Blob([f[k]], { type })]);
-        await replaceStore('pictures', m('Baggrunde', 'image/jpeg')); await replaceStore('icons', m('Ikoner', 'image/png')); navigator.storage?.persist?.();
-        const i = Object.fromEntries(text('indstillinger.txt').split(/\r?\n/).map(x => x.split(/=(.*)/s).slice(0, 2)));
-        settings = { language: i.sprog === 'en' || LANGUAGES[i.sprog] ? i.sprog : '', size: Math.min(2, Math.max(0, +(i.stoerrelse ?? 1) || 0)), dark: i.moerk === '1', background: i.mappe === 'spotlight:' ? 'places' : i.web === 'collage' ? 'collage' : 'pictures' };
+        const m = (folder, type) => Object.keys(f).filter(k => [folder, old[folder]].includes(k.split('/')[0]) && /^[^/]+\/[^/]+$/.test(k)).sort().map(k => [k.split('/')[1].replace(/\.\w+$/, '').toLowerCase(), new Blob([f[k]], { type })]);
+        await replaceStore('pictures', m('Backgrounds', 'image/jpeg')); await replaceStore('icons', m('Icons', 'image/png')); navigator.storage?.persist?.();
+        const i = Object.fromEntries(text('settings.txt').split(/\r?\n/).map(x => x.split(/=(.*)/s).slice(0, 2)));
+        const tongue = i['view.language'] ?? i.sprog;
+        settings = { language: tongue === 'en' || LANGUAGES[tongue] ? tongue : '', size: Math.min(2, Math.max(0, +(i['tile.size'] ?? i.stoerrelse ?? 1) || 0)), dark: (i['view.dark'] ?? i.moerk) === '1', background: (i['view.background'] ?? i.mappe) === 'spotlight:' ? 'places' : i.web === 'collage' ? 'collage' : 'pictures' };
         useLanguage();
       }
       tiles = l; await saveAll(); pictureStart = Date.now(); pictureKey = ''; render(); background(); loadNews();
