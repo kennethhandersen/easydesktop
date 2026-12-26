@@ -66,12 +66,12 @@ Nothing about you or your use is collected. The program goes online only for:
 
 As with any website, they can see your IP address. The web version fetches logos, headlines and the list of places through its own server.
 
-## Code signing policy
+## Code signing
 
-The releases are not signed yet. The plan is free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+The releases are not signed yet, so Windows cannot show who made them.
 
-- Author, reviewer and approver: [kennethhandersen](https://github.com/kennethhandersen)
-- Releases are built from this repo by [GitHub Actions](https://github.com/kennethhandersen/easydesktop/actions), and each release is approved by hand before it is signed.
+- Author and reviewer: [kennethhandersen](https://github.com/kennethhandersen)
+- Releases are built from this repo by [GitHub Actions](https://github.com/kennethhandersen/easydesktop/actions).
 - What the program sends and fetches is described under [Privacy](#privacy).
 
 ## Uninstall
