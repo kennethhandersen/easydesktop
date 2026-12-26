@@ -29,6 +29,10 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 - PCs with a version before 1.14 update once more with their old .bat files, which build `EasyDesktop.cs` from `main`. Keep the file name, the icon name and the csc options.
 - The commit message starts with the version. Update `README.md` when something works differently.
 
+## Icon
+
+- `images/icon.svg` is the original. `easydesktop.ico` (16 to 256, without the small dots up to 32) and `web/public/icon-*.png` (square corners) are made from it, so change them together.
+
 ## Data on the PC
 
 `%AppData%\EasyDesktop`: `genveje.txt` (type, name, target separated by tabs; a fourth field means that the line belongs to the group above it), `indstillinger.txt` (settings), `pin.txt`, and the folders `Kopier` (copies), `Baggrunde` (backgrounds), `Ikoner` (icons), `Genveje` (shortcut files), `Logoer` (logos) and `Steder` (Windows spotlight pictures; Microsoft's service is not documented and may change). The names and the words inside the files are Danish because existing installations and backups use them, so **do not rename them**. New versions must be able to read old files. A backup is a zip with the same files and folders (without `pin.txt`, `Kopier` and `Logoer`).
