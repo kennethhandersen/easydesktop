@@ -67,6 +67,7 @@ The **?** button in the editing view shows help and the version.
 - **Background:** With several pictures, the program always begins with the first by file name.
 - **Updates:** The program looks for a new version here on GitHub shortly after start and every six hours. If there is one, the button for it is highlighted in the editing view, so daily use is never disturbed. You install it yourself with **Get version** in the editing view. The program then downloads the finished release from GitHub. If Windows will not start the new version, the old one stays. Your shortcuts are not touched.
 - **PIN:** Choose **PIN** in the editing view, and then **Save and lock**. After that, Ctrl+Shift+T and Ctrl+Shift+Q ask for the PIN. **Turn off the computer** always works without it. If you forget it, delete `pin.txt` in `%AppData%\EasyDesktop` and start the program again. It keeps curious fingers out, but is not real security.
+- **More than one screen:** With several screens connected, **Screens** in the editing view chooses which one the program is on, and if the others should be black. Other programs can still be used on them. If the chosen screen is not connected, the main screen is used.
 - **Backup:** The button in the editing view saves everything in one ZIP file, which can also be restored on another PC. It can also bring back an earlier version or open the folder with the files.
 - **Your data** is in `%AppData%\EasyDesktop` and is not sent anywhere.
 

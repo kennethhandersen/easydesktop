@@ -43,6 +43,7 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 - The layout is only in `indstillinger.txt` (`topbar`, `clock`, `buttons`, `layout.screen`, `place.*`, `columns.*`, `tile.small`, `tile.picture`, `tile.at`), never in `genveje.txt`, so older versions can still read the shortcuts. The look belongs to the name of the tile.
 - A tile with `Shortcut.At` has a place of its own. `Board.Zoom` scales everything on the board when the screen is not `layout.screen`, so sizes in `Board` use `U()`, not `Ui.U()`.
 - With a layout of its own, the board has the same size while editing as in daily use, and the menu lies on top of it. No scrolling.
+- `monitor` (1 = the main screen, then from left to right) and `monitor.black` are in `indstillinger.txt` too. The black windows must never take the focus.
 - Without these lines, daily use must look exactly as before.
 
 ## Shared folder (`--folder`)

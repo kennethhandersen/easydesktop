@@ -36,14 +36,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.18.0.0")]
-[assembly: AssemblyFileVersion("1.18.0.0")]
+[assembly: AssemblyVersion("1.18.1.0")]
+[assembly: AssemblyFileVersion("1.18.1.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.18.0";
+        public const string Version = "1.18.1";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -1056,6 +1056,8 @@ namespace EasyDesktop
         static readonly string[] Blocks = { "tiles", "list", "clock" };
         static readonly List<string> small = new List<string>(), wide = new List<string>(), free = new List<string>();     // names of tiles with another look
         public static Size Screen;      // the size of the window the layout was made in, without Windows' own scaling. Empty = not decided yet
+        public static int Monitor;      // which screen the program is on: 1 = the main screen, 2 = the next from the left ... 0 = not chosen
+        public static bool BlackScreens;    // the other screens are black
         public static bool Moved { get { return Place.Any(p => p != null); } }
 
         // The look is not in genveje.txt, so older versions can still read it
@@ -1088,6 +1090,8 @@ namespace EasyDesktop
             if (key == "topbar") TopBar = value != "0";
             if (key == "buttons") Buttons = value;
             if (key == "clock") ShowClock = value != "0";
+            if (key == "monitor" && int.TryParse(value, out n)) Monitor = Math.Max(0, n);
+            if (key == "monitor.black") BlackScreens = value == "1";
             if (key == "layout.screen")
             {
                 var m = Regex.Match(value, @"^(\d{3,5})x(\d{3,5})$");
@@ -1112,6 +1116,8 @@ namespace EasyDesktop
             small.AddRange(list.Where(s => s.Look == Shortcut.Small).Select(s => Clean(s.Name)));
             wide.AddRange(list.Where(s => s.Look == Shortcut.Picture).Select(s => Clean(s.Name)));
             var lines = new List<string>();
+            if (Monitor > 0) lines.Add("monitor=" + Monitor);
+            if (BlackScreens) lines.Add("monitor.black=1");
             if (!TopBar) lines.Add("topbar=0");
             if (!Screen.IsEmpty && (Moved || !TopBar)) lines.Add("layout.screen=" + Screen.Width + "x" + Screen.Height);
             if (!ShowClock) lines.Add("clock=0");
@@ -1129,7 +1135,7 @@ namespace EasyDesktop
 
         // Lines that are not ours, for example from an add-on. They are kept when saving.
         public static readonly List<string> Other = new List<string>();
-        static readonly string[] Known = { "stoerrelse", "moerk", "fuldskaerm", "sprog", "mappe", "covers", "accent", "topbar", "layout.screen", "clock", "buttons", "tile.small", "tile.picture", "tile.at",
+        static readonly string[] Known = { "stoerrelse", "moerk", "fuldskaerm", "sprog", "mappe", "covers", "accent", "topbar", "monitor", "monitor.black", "layout.screen", "clock", "buttons", "tile.small", "tile.picture", "tile.at",
             "place.tiles", "place.list", "place.clock", "columns.tiles", "columns.list", "columns.clock" };
 
         // PIN for the editing view and for closing the program: "salt:checksum", empty = none. Kept in its own file, so it is not part of a backup.
@@ -1160,7 +1166,7 @@ namespace EasyDesktop
         public static List<Shortcut> Load()
         {
             TileSize = 1; Dark = false; FullScreen = true; Lang = ""; PictureFolder = ""; Covers = false; Accent = ""; Other.Clear();
-            Screen = Size.Empty; TopBar = ShowClock = true; Buttons = DefaultButtons; small.Clear(); wide.Clear(); free.Clear(); Array.Clear(Place, 0, Place.Length); Array.Clear(Columns, 0, Columns.Length);
+            Monitor = 0; BlackScreens = false; Screen = Size.Empty; TopBar = ShowClock = true; Buttons = DefaultButtons; small.Clear(); wide.Clear(); free.Clear(); Array.Clear(Place, 0, Place.Length); Array.Clear(Columns, 0, Columns.Length);
             try
             {
                 if (File.Exists(SettingsFile))
@@ -2864,7 +2870,7 @@ namespace EasyDesktop
         readonly FlowLayoutPanel tools;
         readonly Label clock, date, hint;
         bool updateReady;       // Windows has an update ready
-        readonly Btn overBtn, nextBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn, addonBtn, barBtn, tidyBtn, menuBtn, clockBtn, extraBtn;
+        readonly Btn overBtn, nextBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn, addonBtn, barBtn, tidyBtn, menuBtn, clockBtn, extraBtn, screenBtn;
         readonly Timer timer = new Timer { Interval = 1000 }, checkTimer = new Timer { Interval = 5000 }, newsTimer = new Timer { Interval = 10 * 60 * 1000 };
         bool allowClose;
         bool menuDown;          // the menu is at the bottom, so what is at the top can be reached
@@ -2916,9 +2922,10 @@ namespace EasyDesktop
             tidyBtn = new Btn("", (s, e) => { Array.Clear(Store.Place, 0, Store.Place.Length); Array.Clear(Store.Columns, 0, Store.Columns.Length); foreach (var i in Items) i.At = null; Store.Screen = Size.Empty; ShowAll(); }).NoFocus();
             clockBtn = new Btn("", (s, e) => { Store.ShowClock = !Store.ShowClock; ShowAll(); }).NoFocus();
             extraBtn = new Btn("", (s, e) => { using (var d = new ButtonsDialog()) if (d.ShowDialog(this) == DialogResult.OK) ShowAll(); }).NoFocus();
+            screenBtn = new Btn("", (s, e) => { using (var d = new ScreensDialog(Monitors.Number(this))) if (d.ShowDialog(this) == DialogResult.OK) ShowAll(); }).NoFocus();
             menuBtn = new Btn("", (s, e) => { menuDown = !menuDown; ShowAll(); }).NoFocus();
             tools = new BackFlow { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Ui.U(24), Ui.U(4), Ui.U(16), 0), Visible = false };
-            tools.Controls.AddRange(new Control[] { menuBtn, sizeBtn, lookBtn, picBtn, langBtn, fullBtn, barBtn, clockBtn, extraBtn, tidyBtn, autoBtn, pinBtn, copyBtn, addonBtn, updateBtn, closeBtn });
+            tools.Controls.AddRange(new Control[] { menuBtn, sizeBtn, lookBtn, picBtn, langBtn, fullBtn, screenBtn, barBtn, clockBtn, extraBtn, tidyBtn, autoBtn, pinBtn, copyBtn, addonBtn, updateBtn, closeBtn });
             tools.Controls.Add(hint = new Label
             {
                 BackColor = Color.Transparent, AutoSize = true, Font = new Font("Segoe UI", 11f), Margin = new Padding(Ui.U(6), Ui.U(12), 0, 0),
@@ -2942,6 +2949,11 @@ namespace EasyDesktop
             Controls.Add(tools);
             Controls.Add(top);
 
+            // A screen has been connected, removed or changed
+            EventHandler changed = (s, e) => { if (IsHandleCreated) BeginInvoke((MethodInvoker)delegate { if (WindowState != FormWindowState.Minimized) ShowAll(); }); };
+            SystemEvents.DisplaySettingsChanged += changed;
+            FormClosed += (s, e) => SystemEvents.DisplaySettingsChanged -= changed;
+
             timer.Tick += (s, e) => Tick();
             timer.Start();
             newsTimer.Tick += (s, e) => board.FetchNews();
@@ -2951,7 +2963,7 @@ namespace EasyDesktop
             DragEnter += (s, e) => { if (board.Editing && e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
             DragDrop += (s, e) => { if (board.Editing) foreach (var f in (string[])e.Data.GetData(DataFormats.FileDrop)) if (Addons.IsAddon(f)) { AddAddon(f); break; } else AddPath(f); };
             Tick();
-            Shown += (s, e) => { board.FetchNews(); UsePicture(); Addons.Start(new AddonHost(this, board, () => picture)); };
+            Shown += (s, e) => { Monitors.Cover(this); board.FetchNews(); UsePicture(); Addons.Start(new AddonHost(this, board, () => picture)); };
             SetEditing(isNew);      // the first time there is something to set up; otherwise always locked
         }
 
@@ -3115,6 +3127,8 @@ namespace EasyDesktop
             barBtn.Text = L.T(Store.TopBar ? "Top bar: Yes" : "Top bar: No");
             tidyBtn.Text = L.T("Standard layout");
             tidyBtn.Visible = Laid;
+            screenBtn.Text = L.T("Screens");
+            screenBtn.Visible = Monitors.All.Length > 1;
             clockBtn.Text = L.T(Store.ShowClock ? "Clock: Yes" : "Clock: No");
             extraBtn.Text = L.T("Buttons");
             clockBtn.Visible = extraBtn.Visible = !Store.TopBar;
@@ -3137,7 +3151,17 @@ namespace EasyDesktop
                 WindowState = FormWindowState.Normal;
                 FormBorderStyle = border;
             }
+            var chosen = Monitors.Chosen;
+            if (chosen != null && (!IsHandleCreated || Screen.FromControl(this).DeviceName != chosen.DeviceName))
+            {
+                // A window is maximised on the screen where it lies
+                WindowState = FormWindowState.Normal;
+                StartPosition = FormStartPosition.Manual;
+                var area = chosen.WorkingArea;
+                Location = new Point(area.X + Math.Max(0, (area.Width - Width) / 2), area.Y + Math.Max(0, (area.Height - Height) / 2));
+            }
             if (WindowState != FormWindowState.Maximized) WindowState = FormWindowState.Maximized;
+            if (IsHandleCreated) Monitors.Cover(this);
             if (IsHandleCreated) Ui.Title(this);
             board.LoadIcons();
             FitBoard();
@@ -3882,6 +3906,88 @@ namespace EasyDesktop
             };
             box.DoubleClick += pick;
             Buttons(L.T("Restore"), pick);
+        }
+    }
+
+    static class Monitors
+    {
+        // The main screen first, then the others from left to right
+        public static Screen[] All { get { return Screen.AllScreens.OrderBy(s => s.Primary ? 0 : 1).ThenBy(s => s.Bounds.X).ThenBy(s => s.Bounds.Y).ToArray(); } }
+
+        // null = nothing is chosen. A screen that is not there is replaced by the main screen.
+        public static Screen Chosen
+        {
+            get
+            {
+                if (Store.Monitor == 0) return null;
+                var all = All;
+                return all[Store.Monitor <= all.Length ? Store.Monitor - 1 : 0];
+            }
+        }
+
+        public static int Number(Form f)
+        {
+            string name = Screen.FromControl(f).DeviceName;
+            return Math.Max(1, All.ToList().FindIndex(s => s.DeviceName == name) + 1);
+        }
+
+        // An empty black window that never comes to the front, so other programs can still be used on that screen
+        class Black : Form
+        {
+            public Black(Rectangle bounds)
+            {
+                Text = "";
+                BackColor = Color.Black;
+                FormBorderStyle = FormBorderStyle.None;
+                ShowInTaskbar = false;
+                StartPosition = FormStartPosition.Manual;
+                Bounds = bounds;
+            }
+            protected override bool ShowWithoutActivation { get { return true; } }
+            protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x80; return p; } }    // no activation, not in Alt+Tab
+            protected override void OnFormClosing(FormClosingEventArgs e) { if (e.CloseReason == CloseReason.UserClosing && !Done) e.Cancel = true; base.OnFormClosing(e); }
+            public bool Done;
+        }
+        static readonly List<Black> black = new List<Black>();
+
+        public static void Cover(Form f)
+        {
+            string name = Screen.FromControl(f).DeviceName;
+            var rooms = Store.BlackScreens && Store.FullScreen ? All.Where(s => s.DeviceName != name).Select(s => s.Bounds).ToList() : new List<Rectangle>();
+            if (rooms.SequenceEqual(black.Select(b => b.Bounds))) return;
+            foreach (var b in black) { b.Done = true; b.Close(); }
+            black.Clear();
+            foreach (var r in rooms)
+            {
+                var b = new Black(r);
+                black.Add(b);
+                b.Show();
+                b.Bounds = r;
+                b.SendToBack();
+            }
+        }
+    }
+
+    class ScreensDialog : Dialog
+    {
+        public ScreensDialog(int now) : base(L.T("Screens"), 520, 190 + 36 * Monitors.All.Length)
+        {
+            Txt(L.T("Show EasyDesktop on"), 16);
+            var all = Monitors.All;
+            var picks = all.Select((s, i) => new RadioButton
+            {
+                Text = L.T(i == 0 ? "The main screen" : "Screen {0}", i + 1) + "  (" + s.Bounds.Width + " x " + s.Bounds.Height + ")",
+                AutoSize = true, Checked = i + 1 == now, Location = new Point(Ui.U(24), Ui.U(52 + i * 36))
+            }).ToArray();
+            Controls.AddRange(picks);
+            var black = new CheckBox { Text = L.T("Make the other screens black"), AutoSize = true, Checked = Store.BlackScreens, Location = new Point(Ui.U(24), Ui.U(68 + all.Length * 36)) };
+            Controls.Add(black);
+            Buttons(L.T("OK"), (s, e) =>
+            {
+                Store.Monitor = Math.Max(0, Array.FindIndex(picks, p => p.Checked)) + 1;
+                Store.BlackScreens = black.Checked;
+                DialogResult = DialogResult.OK;
+            });
         }
     }
 
