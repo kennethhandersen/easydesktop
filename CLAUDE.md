@@ -46,6 +46,10 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 - `monitor` (1 = the main screen, then from left to right) and `monitor.black` are in `settings.txt` too. The black windows must never take the focus.
 - Without these lines, daily use must look exactly as before.
 
+## Turn off with an update
+
+- Windows 11 finishes an update at turn-off only if Windows Update is told first (`Power.TellWindowsUpdate`), as the start menu does. Microsoft has not documented it; the interfaces come from Open-Shell. It cannot be tested without a PC that waits for a restart, so `update-log.txt` in `Store.Local` says how it went the last time.
+
 ## Shared folder (`--folder`)
 
 - `Store.Dir` is then the shared folder, with the same files as above. `Store.Local` is always `%AppData%\EasyDesktop` and holds what belongs to the PC (logos, places, `Shared copy`).

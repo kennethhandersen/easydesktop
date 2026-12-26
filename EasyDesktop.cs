@@ -36,14 +36,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.20.3.0")]
-[assembly: AssemblyFileVersion("1.20.3.0")]
+[assembly: AssemblyVersion("1.20.4.0")]
+[assembly: AssemblyFileVersion("1.20.4.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.20.3";
+        public const string Version = "1.20.4";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -1825,28 +1825,92 @@ namespace EasyDesktop
 
         public static void Off(bool restart, bool update)
         {
-            if (update && WithUpdate(restart)) return;
+            if (update) { WithUpdate(restart); return; }
             using (var p = Process.Start(new ProcessStartInfo("shutdown.exe", (restart ? "/r" : "/s") + " /t 0") { UseShellExecute = false, CreateNoWindow = true }))
                 if (p.WaitForExit(4000) && p.ExitCode != 0 && p.ExitCode != 1115) throw new System.ComponentModel.Win32Exception(p.ExitCode);     // 1115 = already on its way
         }
 
-        static bool WithUpdate(bool restart)
+        [DllImport("ole32.dll")] static extern int CoCreateInstance(ref Guid clsid, IntPtr outer, int context, ref Guid iid, out IntPtr result);
+        [DllImport("ole32.dll")] static extern int CoSetProxyBlanket(IntPtr proxy, uint authn, uint authz, IntPtr principal, uint level, uint impersonation, IntPtr identity, uint capabilities);
+        delegate int CreateManager(IntPtr self, out IntPtr manager);
+        delegate int ModifyFlags(IntPtr self, int flags, out int changed);
+
+        static T Method<T>(IntPtr o, int slot) where T : class
         {
+            return Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(Marshal.ReadIntPtr(o), slot * IntPtr.Size), typeof(T)) as T;
+        }
+
+        // Windows Update must be told before the PC turns off; otherwise Windows 11 leaves the update for later. The start menu does the same.
+        // Microsoft has not documented it. The interfaces and their order are from Open-Shell (MIT licence), MenuCommands.cpp.
+        static int TellWindowsUpdate(int flags, StringBuilder log)
+        {
+            IntPtr session = IntPtr.Zero, unknown = IntPtr.Zero;
             try
             {
-                IntPtr token;
-                if (!OpenProcessToken(GetCurrentProcess(), 0x28, out token)) return false;      // adjust and query privileges
-                try
+                Guid clsid = new Guid("b91d5831-b1bd-4608-8198-d72e155020f7"), iid = new Guid("07F3AFAC-7C8A-4CE7-A5E0-3D24EE8A77E0");
+                int hr = CoCreateInstance(ref clsid, IntPtr.Zero, 4, ref iid, out session);     // 4 = in its own process
+                log.AppendLine("session 0x" + hr.ToString("X"));
+                if (hr < 0) return flags;
+                Allow(session);
+                hr = Method<CreateManager>(session, 6)(session, out unknown);
+                log.AppendLine("manager 0x" + hr.ToString("X"));
+                if (hr < 0 || unknown == IntPtr.Zero) return flags;
+                // Windows 11 first, then Windows 10: the same method lies in two different places
+                var kinds = new[] { new KeyValuePair<string, int>("B96BA95F-9479-4656-B7A1-6F3A69091910", 34), new KeyValuePair<string, int>("833EE9A0-2999-432C-8EF2-87A8EC2D748D", 33) };
+                foreach (var k in kinds)
                 {
-                    var p = new Privilege { Count = 1, Attr = 2 };
-                    if (!LookupPrivilegeValue(null, "SeShutdownPrivilege", out p.Luid)) return false;
-                    AdjustTokenPrivileges(token, false, ref p, 0, IntPtr.Zero, IntPtr.Zero);
+                    IntPtr manager;
+                    var id = new Guid(k.Key);
+                    if (Marshal.QueryInterface(unknown, ref id, out manager) < 0) continue;
+                    try
+                    {
+                        Allow(manager);
+                        int changed;
+                        hr = Method<ModifyFlags>(manager, k.Value)(manager, flags, out changed);
+                        log.AppendLine("flags 0x" + hr.ToString("X") + " -> 0x" + changed.ToString("X"));
+                        return hr >= 0 && (changed & 12) != 0 ? changed : flags;
+                    }
+                    finally { Marshal.Release(manager); }
                 }
-                finally { CloseHandle(token); }
-                // 0x40 = install updates, 4 = restart, 8 = turn off. The reason is "planned".
-                return InitiateShutdown(null, null, 0, 0x40 | (restart ? 4 : 8), 0x80000000) == 0;
+                log.AppendLine("no known manager");
             }
-            catch { return false; }
+            catch (Exception ex) { log.AppendLine(ex.GetType().Name + " " + ex.Message); }
+            finally
+            {
+                if (unknown != IntPtr.Zero) Marshal.Release(unknown);
+                if (session != IntPtr.Zero) Marshal.Release(session);
+            }
+            return flags;
+        }
+
+        // Lets Windows Update see who is asking
+        static void Allow(IntPtr proxy) { CoSetProxyBlanket(proxy, 0xFFFFFFFF, 0xFFFFFFFF, new IntPtr(-1), 0, 3, IntPtr.Zero, 0x800); }
+
+        static void WithUpdate(bool restart)
+        {
+            var log = new StringBuilder(DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " EasyDesktop " + Program.Version + ", Windows " + Environment.OSVersion.Version + (restart ? ", restart\r\n" : ", turn off\r\n"));
+            uint error;
+            try
+            {
+                using (var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+                using (var k = root.OpenSubKey(@"SOFTWARE\Microsoft\WindowsUpdate\Orchestrator"))
+                    foreach (var n in new[] { "ShutdownFlyoutOptions", "EnhancedShutdownEnabled" }) log.AppendLine(n + " " + (k == null ? "" : k.GetValue(n, "-")));
+                IntPtr token;
+                if (OpenProcessToken(GetCurrentProcess(), 0x28, out token))     // adjust and query privileges
+                    try
+                    {
+                        var p = new Privilege { Count = 1, Attr = 2 };
+                        if (LookupPrivilegeValue(null, "SeShutdownPrivilege", out p.Luid)) AdjustTokenPrivileges(token, false, ref p, 0, IntPtr.Zero, IntPtr.Zero);
+                    }
+                    finally { CloseHandle(token); }
+                // 0x40 = install updates, 4 = restart, 8 = turn off, 0x2000 = sign in again afterwards if Windows is set to do so. The reason is "planned".
+                int flags = TellWindowsUpdate(0x2040 | (restart ? 4 : 8), log);
+                error = InitiateShutdown(null, null, 0, flags, 0x80000000);
+                if (error == 1190) error = InitiateShutdown(null, null, 0, flags | 0x20, 0x80000000);     // instead of one that is already planned
+                log.AppendLine("result " + error);
+            }
+            finally { try { File.WriteAllText(Path.Combine(Store.Local, "update-log.txt"), log.ToString()); } catch { } }     // only to find out why, if the update does not come
+            if (error != 0 && error != 1115) throw new System.ComponentModel.Win32Exception((int)error);
         }
     }
 
@@ -3759,7 +3823,16 @@ namespace EasyDesktop
                 use.Select(i => texts[i]).ToArray(), use.Select(i => keys[i]).ToArray()))
             {
                 if (d.ShowDialog(this) != DialogResult.OK || d.Choice == "") return;
-                try { Power.Off(d.Choice == "/r", update); }
+                bool restart = d.Choice == "/r";
+                try
+                {
+                    try { Power.Off(restart, update); }
+                    catch (Exception ex)
+                    {
+                        if (!update) throw;
+                        if (MessageBox.Show(this, L.T("The update could not be started. Continue without it?") + "\n\n" + ex.Message, "EasyDesktop", MessageBoxButtons.YesNo) == DialogResult.Yes) Power.Off(restart, false);
+                    }
+                }
                 catch (Exception ex) { MessageBox.Show(this, L.T("Windows did not turn off or restart.") + "\n\n" + ex.Message, "EasyDesktop"); }
             }
         }

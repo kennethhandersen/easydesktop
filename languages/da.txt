@@ -180,3 +180,4 @@ Choose a colour => Vælg farve
 Standard colour => Standardfarve
 Wide icons, for example of games, fill the tile => Brede ikoner, for eksempel af spil, fylder feltet
 Windows did not turn off or restart. => Windows slukkede eller genstartede ikke.
+The update could not be started. Continue without it? => Opdateringen kunne ikke startes. Fortsæt uden den?
