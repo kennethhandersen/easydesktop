@@ -36,14 +36,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.20.1.0")]
-[assembly: AssemblyFileVersion("1.20.1.0")]
+[assembly: AssemblyVersion("1.20.2.0")]
+[assembly: AssemblyFileVersion("1.20.2.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.20.1";
+        public const string Version = "1.20.2";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -188,8 +188,19 @@ namespace EasyDesktop
 
         public string ShellPath { get { return Kind == "app" ? "shell:AppsFolder\\" + Target : Target; } }
 
+        public bool IsOutlook
+        {
+            get
+            {
+                return Kind == "mail" || (Kind == "app" && Regex.IsMatch(Target, @"OUTLOOK\.EXE|OutlookForWindows", RegexOptions.IgnoreCase))
+                    || (Kind == "file" && Regex.IsMatch(Target, @"\\[^\\]*outlook[^\\]*\.(exe|lnk)$", RegexOptions.IgnoreCase));
+            }
+        }
+
         public void Open()
         {
+            // Outlook added as a program opens one more window every time, so the open one is used instead
+            if (IsOutlook && Outlook.Raise(Target)) return;
             if (Kind == "mail") Outlook.Open();
             else if (Kind == "web") Browser.Open(this);
             else if (Kind == "app" || Target.StartsWith("shell:"))
@@ -358,12 +369,19 @@ namespace EasyDesktop
             return Find() != null ? new Shortcut("mail", L.T("Mail"), "outlook") : new Shortcut("web", L.T("Mail"), "https://mail.google.com");
         }
 
+        // Brings the open Outlook forward. It is slow to start, so this is also true while it is starting.
+        // The target can tell which of the two it is; otherwise it is the one that is open.
+        public static bool Raise(string target)
+        {
+            if (target == "outlook") return Front.Raise(Find() == NewPath ? "olk" : "OUTLOOK");
+            bool isNew = target.IndexOf("OutlookForWindows", StringComparison.OrdinalIgnoreCase) >= 0, isClassic = target.IndexOf("OUTLOOK.EXE", StringComparison.OrdinalIgnoreCase) >= 0;
+            return (!isNew && Front.Raise("OUTLOOK")) || (!isClassic && Front.Raise("olk"));
+        }
+
         public static void Open()
         {
             string path = Find();
             if (path == null) throw new FileNotFoundException(L.T("Outlook is not installed."));
-            // It is slow to start, so a second click must not open it once more
-            if (Front.Raise(path == NewPath ? "olk" : "OUTLOOK")) return;
             if (path == NewPath) Process.Start("explorer.exe", "\"" + path + "\"");
             else Process.Start(new ProcessStartInfo(path, "/recycle") { UseShellExecute = true });    // use the window that is already open
         }
@@ -2092,7 +2110,7 @@ namespace EasyDesktop
         static bool IsOpening(Shortcut s)
         {
             double seconds = (DateTime.UtcNow - s.Opened).TotalSeconds;
-            return seconds < 2.5 || (seconds < (s.Kind == "mail" ? 20 : s.Kind == "app" || s.Kind == "file" ? 10 : 0) && Front.Appeared < s.Opened);
+            return seconds < 2.5 || (seconds < (s.IsOutlook ? 20 : s.Kind == "app" || s.Kind == "file" ? 10 : 0) && Front.Appeared < s.Opened);
         }
 
         // Tiles filled by a picture are wider, and then all tiles are
