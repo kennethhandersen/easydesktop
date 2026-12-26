@@ -36,14 +36,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.18.3.0")]
-[assembly: AssemblyFileVersion("1.18.3.0")]
+[assembly: AssemblyVersion("1.19.0.0")]
+[assembly: AssemblyFileVersion("1.19.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.18.3";
+        public const string Version = "1.19.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -158,9 +158,9 @@ namespace EasyDesktop
         public string Kind;     // web, app, fil (file), mappe (folder), mail (Outlook), gruppe (group) or nyheder (news, RSS)
         public string Name;
         public string Target;
-        public const int Picture = 1, Small = 2;
+        public const int Picture = 1, Small = 2, Column = 3;
         public PointF? At;          // a place of its own on the screen, like Store.Place; null = in the list or among the tiles
-        public int Look;            // 0 = tile with an icon, 1 = tile filled by a picture, 2 = small shortcut in the list
+        public int Look;            // 0 = tile with an icon, 1 = tile filled by a picture, 2 = small shortcut in the list, 3 = a group that is always open as a column of small shortcuts
         public Image Icon;
         public Image Cover;     // a wide picture that fills the tile; only with the setting "covers"
         public string NewIcon;  // icon chosen in the editing view but not saved yet; "" = back to the default
@@ -1054,7 +1054,7 @@ namespace EasyDesktop
         public static string Buttons = DefaultButtons;      // in the list when there is no top bar: start, restart, off
         public static bool HasButton(string name) { return Buttons.Split(',').Contains(name); }
         static readonly string[] Blocks = { "tiles", "list", "clock" };
-        static readonly List<string> small = new List<string>(), wide = new List<string>(), free = new List<string>();     // names of tiles with another look
+        static readonly List<string> small = new List<string>(), wide = new List<string>(), column = new List<string>(), free = new List<string>();     // names of tiles with another look
         public static Size Screen;      // the size of the window the layout was made in, without Windows' own scaling. Empty = not decided yet
         public static int Monitor;      // which screen the program is on: 1 = the main screen, 2 = the next from the left ... 0 = not chosen
         public static bool BlackScreens;    // the other screens are black
@@ -1069,7 +1069,7 @@ namespace EasyDesktop
                 PointF? at = p.Length == 3 ? ReadPlace(p[0], p[1]) : null;
                 foreach (var s in list) if (at != null && s.Name == p[2]) s.At = at;
             }
-            foreach (var s in list) s.Look = small.Contains(s.Name) ? Shortcut.Small : wide.Contains(s.Name) ? Shortcut.Picture : 0;
+            foreach (var s in list) s.Look = small.Contains(s.Name) ? Shortcut.Small : wide.Contains(s.Name) ? Shortcut.Picture : s.IsGroup && column.Contains(s.Name) ? Shortcut.Column : 0;
             return list;
         }
 
@@ -1099,6 +1099,7 @@ namespace EasyDesktop
             }
             if (key == "tile.small") small.Add(value);
             if (key == "tile.picture") wide.Add(value);
+            if (key == "tile.column") column.Add(value);
             if (key == "tile.at") free.Add(value);
             for (int i = 0; i < Blocks.Length; i++)
             {
@@ -1111,10 +1112,11 @@ namespace EasyDesktop
 
         static string LayoutLines(List<Shortcut> list)
         {
-            small.Clear(); wide.Clear(); free.Clear();
+            small.Clear(); wide.Clear(); column.Clear(); free.Clear();
             free.AddRange(list.Where(s => s.At != null).Select(s => PlaceText(s.At.Value) + " " + Clean(s.Name)));
             small.AddRange(list.Where(s => s.Look == Shortcut.Small).Select(s => Clean(s.Name)));
             wide.AddRange(list.Where(s => s.Look == Shortcut.Picture).Select(s => Clean(s.Name)));
+            column.AddRange(list.Where(s => s.Look == Shortcut.Column).Select(s => Clean(s.Name)));
             var lines = new List<string>();
             if (Monitor > 0) lines.Add("monitor=" + Monitor);
             if (BlackScreens) lines.Add("monitor.black=1");
@@ -1129,13 +1131,14 @@ namespace EasyDesktop
             }
             lines.AddRange(small.Select(s => "tile.small=" + s));
             lines.AddRange(wide.Select(s => "tile.picture=" + s));
+            lines.AddRange(column.Select(s => "tile.column=" + s));
             lines.AddRange(free.Select(s => "tile.at=" + s));
             return string.Concat(lines.Select(l => l + "\r\n"));
         }
 
         // Lines that are not ours, for example from an add-on. They are kept when saving.
         public static readonly List<string> Other = new List<string>();
-        static readonly string[] Known = { "stoerrelse", "moerk", "fuldskaerm", "sprog", "mappe", "covers", "accent", "topbar", "monitor", "monitor.black", "layout.screen", "clock", "buttons", "tile.small", "tile.picture", "tile.at",
+        static readonly string[] Known = { "stoerrelse", "moerk", "fuldskaerm", "sprog", "mappe", "covers", "accent", "topbar", "monitor", "monitor.black", "layout.screen", "clock", "buttons", "tile.small", "tile.picture", "tile.column", "tile.at",
             "place.tiles", "place.list", "place.clock", "columns.tiles", "columns.list", "columns.clock" };
 
         // PIN for the editing view and for closing the program: "salt:checksum", empty = none. Kept in its own file, so it is not part of a backup.
@@ -1166,7 +1169,7 @@ namespace EasyDesktop
         public static List<Shortcut> Load()
         {
             TileSize = 1; Dark = false; FullScreen = true; Lang = ""; PictureFolder = ""; Covers = false; Accent = ""; Other.Clear();
-            Monitor = 0; BlackScreens = false; Screen = Size.Empty; TopBar = ShowClock = true; Buttons = DefaultButtons; small.Clear(); wide.Clear(); free.Clear(); Array.Clear(Place, 0, Place.Length); Array.Clear(Columns, 0, Columns.Length);
+            Monitor = 0; BlackScreens = false; Screen = Size.Empty; TopBar = ShowClock = true; Buttons = DefaultButtons; small.Clear(); wide.Clear(); column.Clear(); free.Clear(); Array.Clear(Place, 0, Place.Length); Array.Clear(Columns, 0, Columns.Length);
             try
             {
                 if (File.Exists(SettingsFile))
@@ -1937,7 +1940,7 @@ namespace EasyDesktop
         Shortcut group;     // the open group, whose shortcuts are shown large
         int over = -1, grabbed = -1;
         bool dragging;
-        bool pressedOutside, handled;
+        bool pressedOutside, handled, byKey;
         int look;           // the look of the dragged tile before it was moved
         DateTime groupOpened;
         Point down, mouse;
@@ -1997,6 +2000,30 @@ namespace EasyDesktop
 
         bool LooksSmall(int i) { return i < Items.Count && Items[i].Look == Shortcut.Small && !Items[i].IsNews; }
         bool IsFree(int i) { return Exact && i < Items.Count && Items[i].At != null; }
+        // Up to 8 in one column, otherwise two
+        bool IsColumn(int i) { return IsFree(i) && Items[i].IsGroup && Items[i].Look == Shortcut.Column; }
+        static int ColumnRows(Shortcut s) { return s.Children.Count > 8 ? (s.Children.Count + 1) / 2 : Math.Max(1, s.Children.Count); }
+        static Size ColumnSize(Shortcut s) { return new Size(SmallW * (s.Children.Count > 8 ? 2 : 1) + (s.Children.Count > 8 ? SmallGap : 0), ColumnRows(s) * (SmallH + SmallGap) - SmallGap); }
+        static Rectangle ColumnCell(Shortcut s, Rectangle r, int n) { int rows = ColumnRows(s); return new Rectangle(r.X + n / rows * (SmallW + SmallGap), r.Y + n % rows * (SmallH + SmallGap), SmallW, SmallH); }
+        int ChildAt(int i, Point p)
+        {
+            if (i < 0 || !IsColumn(i)) return -1;
+            var r = Cell(i);
+            return Items[i].Children.FindIndex(c => ColumnCell(Items[i], r, Items[i].Children.IndexOf(c)).Contains(p));
+        }
+        const int AllChildren = -2;     // marked with the keyboard
+        int overChild = -1;
+
+        // A group becomes a column where its tile is now
+        public void Release(Shortcut s)
+        {
+            if (s.At != null) return;
+            int i = Items.IndexOf(s);
+            var at = Cell(i).Location;
+            Fix();
+            s.At = From(at, ColumnSize(s));
+        }
+
         bool IsSmall(int i) { return LooksSmall(i) && !IsFree(i); }
         int SmallCount { get { return Enumerable.Range(0, Items.Count).Count(IsSmall); } }
         bool HasList { get { return Extras.Count > 0 || SmallCount > 0; } }
@@ -2211,7 +2238,7 @@ namespace EasyDesktop
         }
 
         // A small shortcut: the icon with the name beside it
-        void SmallTile(Graphics g, Shortcut s, Rectangle r, bool hot)
+        void SmallTile(Graphics g, Shortcut s, Rectangle r, bool hot, bool buttons = true)
         {
             bool opening = IsOpening(s);
             SmallBox(g, r, hot, opening);
@@ -2220,8 +2247,8 @@ namespace EasyDesktop
             for (int i = 0; i < Math.Min(4, s.Children.Count); i++)
                 if (s.Children[i].Icon != null) g.DrawImage(s.Children[i].Icon, new Rectangle(r.X + U(10) + i % 2 * (m / 2 + 1), r.Y + U(9) + i / 2 * (m / 2 + 1), m / 2 - 1, m / 2 - 1));
             if (s.Icon != null) g.DrawImage(s.Icon, new Rectangle(r.X + U(10), r.Y + U(9), m, m));
-            SmallText(g, opening ? L.T("Opening…") : s.Name, r, opening ? Ui.Accent : Ui.Txt, Editing && group == null ? r.Right - EditBtn(r).X : U(8));
-            if (!Editing) return;
+            SmallText(g, opening ? L.T("Opening…") : s.Name, r, opening ? Ui.Accent : Ui.Txt, Editing && buttons && group == null ? r.Right - EditBtn(r).X : U(8));
+            if (!Editing || !buttons) return;
             var e = EditBtn(r); var x = RemoveBtn(r);
             Ui.Box(g, e, 8, Ui.Bg, Ui.Border, 1);
             Ui.Box(g, x, 8, Ui.Bg, Ui.Border, 1);
@@ -2234,6 +2261,17 @@ namespace EasyDesktop
                 g.DrawLine(pen, x.Right - a, x.Y + a, x.X + a, x.Bottom - a);
             }
         }
+
+        void ColumnTile(Graphics g, Shortcut s, Rectangle r, bool hot)
+        {
+            for (int i = 0; i < s.Children.Count; i++) SmallTile(g, s.Children[i], ColumnCell(s, r, i), hot && (Editing || overChild == AllChildren || overChild == i), false);
+            if (!Editing) return;
+            var bar = ColumnBar(r);
+            var edit = ColumnBtn(bar, 0); var remove = ColumnBtn(bar, 1);
+            Small(g, L.T("Edit"), edit);
+            Small(g, L.T("Remove"), remove);
+        }
+        static Rectangle ColumnBtn(Rectangle bar, int n) { return new Rectangle(bar.X + n * (bar.Width / 2), bar.Y, bar.Width / 2 - U(4), U(34)); }
 
         // The picture fills the tile, with a line in the accent colour and the name below it
         void PictureTile(Graphics g, Shortcut s, Rectangle r, bool hot)
@@ -2346,7 +2384,7 @@ namespace EasyDesktop
             int extra = Editing ? -1 : i - Items.Count;
             if (IsFree(i))
             {
-                var size = LooksSmall(i) ? new Size(SmallW, SmallH) : new Size(Span(i) * (W + Gap) - Gap, H);
+                var size = IsColumn(i) ? ColumnSize(Items[i]) : LooksSmall(i) ? new Size(SmallW, SmallH) : new Size(Span(i) * (W + Gap) - Gap, H);
                 return new Rectangle(At(Items[i].At.Value, size), size);
             }
             if (IsSmall(i) || extra >= 0) return ListCell(IsSmall(i) ? Enumerable.Range(0, i).Count(IsSmall) : extra, extra >= 0);
@@ -2363,6 +2401,9 @@ namespace EasyDesktop
             int column = extra || n < first ? 0 : 1, row = extra ? first + n : n - column * first;
             return new Rectangle(all.X + Gap + column * (SmallW + SmallGap), all.Y + RowTop(row, c), SmallW, SmallH);
         }
+
+        // The buttons of a column lie above it
+        Rectangle ColumnBar(Rectangle r) { return new Rectangle(r.X, Math.Max(0, r.Y - U(40)), SmallW + U(8), U(56)); }
 
         Rectangle EditBtn(Rectangle r)
         {
@@ -2468,7 +2509,7 @@ namespace EasyDesktop
                 for (int i = 0; i < n; i++) if (GroupCell(i).Contains(p)) return i;
                 return CloseBtn().Contains(p) ? n : -1;
             }
-            for (int i = 0; i < Total; i++) if (Cell(i).Contains(p)) return i;
+            for (int i = 0; i < Total; i++) if (Cell(i).Contains(p) || (Editing && IsColumn(i) && ColumnBar(Cell(i)).Contains(p))) return i;
             return -1;
         }
 
@@ -2503,6 +2544,8 @@ namespace EasyDesktop
             if (!Editing && Items.Count == 0)
                 Label(g, L.T("Press Ctrl+Shift+T to add shortcuts"), ClientRectangle, Ui.Dim, 16f, FontStyle.Regular);
             PaintPlace(g);
+            if (into >= 0)
+                using (var pen = new Pen(Ui.Accent, U(3))) { var r = Cell(into); r.Inflate(U(5), U(5)); g.DrawRectangle(pen, r); }
             if (Editing) PaintHandles(g);
             if (group != null) PaintGroup(g);
         }
@@ -2591,6 +2634,7 @@ namespace EasyDesktop
         void Tile(Graphics g, Shortcut s, Rectangle r, bool hot)
         {
             if (s.IsNews) { NewsTile(g, s, r, hot); return; }
+            if (group == null && IsColumn(Items.IndexOf(s))) { ColumnTile(g, s, r, hot); return; }
             if (Slim(r)) { SmallTile(g, s, r, hot); return; }
             if (s.Cover != null && IsPicture(s)) { PictureTile(g, s, r, hot); return; }
             bool opening = IsOpening(s);
@@ -2639,6 +2683,9 @@ namespace EasyDesktop
         void Carry(Point p)
         {
             var s = Items[grabbed];
+            into = -1;
+            if (s.Look == Shortcut.Column && s.At != null) { Free(s, p); return; }
+            if (!s.IsGroup && !s.IsNews) into = Enumerable.Range(0, Items.Count).Where(i => i != grabbed && IsColumn(i) && Items[i].Children.Count < Shortcut.MaxChildren && Cell(i).Contains(p)).DefaultIfEmpty(-1).First();
             bool list = HasList && !s.IsNews && Block(ListBlock).Contains(p), tiles = !list && Has(TileBlock) && Block(TileBlock).Contains(p);
             if (!Exact && !list) { if (s.Look == Shortcut.Small && tiles) Change(s, look == Shortcut.Small ? 0 : look); return; }
             if (list || tiles)
@@ -2650,6 +2697,13 @@ namespace EasyDesktop
                 return;
             }
             if (s.At == null) { Fix(); s.At = PointF.Empty; }
+            Free(s, p);
+        }
+
+        int into = -1;      // the column that the dragged shortcut is held over
+
+        void Free(Shortcut s, Point p)
+        {
             s.Look = look;      // only passing the list or the tiles does not change it
             var size = Cell(grabbed).Size;
             var others = Enumerable.Range(0, Items.Count).Where(i => i != grabbed).Select(Cell).ToList();
@@ -2694,8 +2748,9 @@ namespace EasyDesktop
                 }
                 Invalidate();
             }
-            else if (hit != over)
+            else if (hit != over || ChildAt(hit, e.Location) != overChild)
             {
+                overChild = ChildAt(hit, e.Location);
                 over = hit;
                 Cursor = hit < 0 ? Cursors.Default : Editing && hit < Items.Count ? Cursors.SizeAll : Cursors.Hand;
                 Invalidate();
@@ -2734,6 +2789,14 @@ namespace EasyDesktop
 
         void EndDrag()
         {
+            if (dragging && into >= 0 && grabbed >= 0)
+            {
+                var s = Items[grabbed];
+                Items[into].Children.Add(s);
+                Items.Remove(s);
+                s.At = null;
+            }
+            into = -1;
             bool done = dragging || held >= 0;
             handled = dragging = false;
             held = grabbed = lineX = lineY = -1;
@@ -2760,9 +2823,23 @@ namespace EasyDesktop
             var s = Items[hit];
             if (Editing)
             {
+                if (IsColumn(hit))
+                {
+                    var bar = ColumnBar(Cell(hit));
+                    if (ColumnBtn(bar, 1).Contains(at)) RemoveClicked(s);
+                    else if (ColumnBtn(bar, 0).Contains(at)) EditClicked(s);
+                    return;
+                }
                 var r = ForButtons(s, Cell(hit));
                 if (RemoveBtn(r).Contains(at)) RemoveClicked(s);
                 else if (EditBtn(r).Contains(at)) EditClicked(s);
+                return;
+            }
+            // One of the shortcuts in a column. With the keyboard, the group opens as usual.
+            if (IsColumn(hit) && !byKey)
+            {
+                int child = ChildAt(hit, at);
+                if (child >= 0 && child == ChildAt(hit, down)) Launch(s.Children[child]);
                 return;
             }
             if (s.IsNews && s.News.Count == 0) { s.NewsFailed = false; FetchNews(); Invalidate(); return; }     // try again
@@ -2782,10 +2859,13 @@ namespace EasyDesktop
             {
                 if (over < 0) return false;
                 var r = Area(over);
-                down = new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
+                down = group == null && IsColumn(over) ? new Point(r.X + 1, r.Y + 1) : new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
+                byKey = true;
                 Choose(down);
+                byKey = false;
                 return true;
             }
+            overChild = AllChildren;
             if (over < 0) over = 0;
             else if (group == null && (HasList || Exact)) over = Nearest(key, n);      // the list and the tiles lie side by side
             else if (key == Keys.Left) over = (over + n - 1) % n;
@@ -3567,9 +3647,12 @@ namespace EasyDesktop
                 g.Name = d.GroupName;
                 // What has been deselected goes back on the board right after the group
                 Items.InsertRange(Items.IndexOf(g) + 1, g.Children.Where(c => !d.Chosen.Contains(c)).ToList());
+                foreach (var c in g.Children.Where(c => !d.Chosen.Contains(c))) c.At = null;
                 Items.RemoveAll(i => d.Chosen.Contains(i));
                 g.Children.Clear();
                 g.Children.AddRange(d.Chosen);
+                if (d.Look == Shortcut.Column) board.Release(g); else if (g.Look == Shortcut.Column) g.At = null;
+                g.Look = d.Look;
             }
             ShowAll();
         }
@@ -3590,9 +3673,17 @@ namespace EasyDesktop
         {
             if (s.IsGroup)
             {
-                if (MessageBox.Show(this, L.T("Split up \"{0}\"?\n\nIts shortcuts become ordinary tiles.", s.Name),
-                    "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-                Items.InsertRange(Items.IndexOf(s), s.Children);
+                string what;
+                using (var d = new ChoiceDialog(L.T("Remove \"{0}\"", s.Name), L.T("What would you like to do?"),
+                    new[] { L.T("Split it up and keep the shortcuts"), L.T("Remove it with everything in it"), L.T("Cancel") }, new[] { "split", "all", "" }))
+                    what = d.ShowDialog(this) == DialogResult.OK ? d.Choice : "";
+                if (what == "") return;
+                if (what == "split")
+                {
+                    // From a column or the list they stay small
+                    foreach (var c in s.Children) { c.At = null; if (s.Look != 0) c.Look = Shortcut.Small; }
+                    Items.InsertRange(Items.IndexOf(s), s.Children);
+                }
                 Items.Remove(s);
                 ShowAll();
                 return;
@@ -4150,9 +4241,10 @@ namespace EasyDesktop
     class GroupDialog : Dialog
     {
         public string GroupName;
+        public int Look;
         public readonly List<Shortcut> Chosen = new List<Shortcut>();
 
-        public GroupDialog(Shortcut g, List<Shortcut> all) : base(g == null ? L.T("Collect favourites in one tile") : L.T("Edit collected tile"), 560, 640)
+        public GroupDialog(Shortcut g, List<Shortcut> all) : base(g == null ? L.T("Collect favourites in one tile") : L.T("Edit collected tile"), 560, 700)
         {
             Txt(L.T("Name"), 14);
             var name = Box(g == null ? L.T("Favourites") : g.Name, 42);
@@ -4162,13 +4254,19 @@ namespace EasyDesktop
                 BackColor = Ui.Card, ForeColor = Ui.Txt, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 13f),
                 IntegralHeight = false, CheckOnClick = true
             };
-            list.SetBounds(Ui.U(20), Ui.U(122), ClientSize.Width - Ui.U(40), ClientSize.Height - Ui.U(122 + 76));
+            list.SetBounds(Ui.U(20), Ui.U(122), ClientSize.Width - Ui.U(40), ClientSize.Height - Ui.U(122 + 76 + 118));
             foreach (var s in all) list.Items.Add(s.Name, g != null && g.Children.Contains(s));
             list.ItemCheck += (s, e) =>
             {
                 if (e.NewValue == CheckState.Checked && list.CheckedIndices.Count >= Shortcut.MaxChildren) e.NewValue = CheckState.Unchecked;
             };
             Controls.Add(list);
+            int y = 700 - 76 - 106;
+            Txt(L.T("Show as"), y);
+            var kinds = new[] { 0, Shortcut.Small, Shortcut.Column };
+            var texts = new[] { L.T("A tile that opens"), L.T("A small shortcut that opens"), L.T("A column that is always open") };
+            var looks = kinds.Select((k, i) => new RadioButton { Text = texts[i], AutoSize = true, Checked = (g == null ? 0 : g.Look) == k, Location = new Point(Ui.U(150), Ui.U(y - 2 + i * 34)) }).ToArray();
+            Controls.AddRange(looks);
             // New sites can be put directly into the tile without being on the board first
             var add = new Btn(L.T("New website"), (s, e) =>
             {
@@ -4184,6 +4282,7 @@ namespace EasyDesktop
                 if (name.Text.Trim() == "") { name.Focus(); return; }
                 if (list.CheckedIndices.Count < 2) { MessageBox.Show(this, L.T("Choose at least two."), "EasyDesktop"); return; }
                 GroupName = name.Text.Trim();
+                Look = kinds[Math.Max(0, Array.FindIndex(looks, l => l.Checked))];
                 foreach (int i in list.CheckedIndices) Chosen.Add(all[i]);
                 DialogResult = DialogResult.OK;
             });
