@@ -41,6 +41,7 @@ Everything is set in the editing view (Ctrl+Shift+T) and saved with **Save and l
 - **Top bar: No** lets the background fill the screen. Then you can also place everything freely, and these buttons appear: **Clock** shows or hides the clock, and **Buttons** chooses if the list has **Start over**, **Restart** and **Turn off**. The last two always ask first.
 - **Move:** Drag the button on a block to place the whole block. It falls into place near the edges, the middle and the other blocks. **Columns** next to it decides how many there are in each row.
 - **Drag an icon** to a place of its own anywhere on the screen, or to the list to make it small. Drag it back to the tiles to make it large again. Favourites opened from one tile can be moved the same way.
+- **Add** is in the menu at the top. A block with nothing in it disappears by itself, and comes back when something new is added.
 - **Edit → Show as:** Choose if a shortcut is a tile with an icon, a tile filled by a picture (**Choose picture**), or a small shortcut in the list.
 - **Menu to the bottom** moves the menu if it covers something. It hides while you drag.
 - **Standard layout** puts everything back.

@@ -36,14 +36,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.18.1.0")]
-[assembly: AssemblyFileVersion("1.18.1.0")]
+[assembly: AssemblyVersion("1.18.2.0")]
+[assembly: AssemblyFileVersion("1.18.2.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.18.1";
+        public const string Version = "1.18.2";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -1543,6 +1543,12 @@ namespace EasyDesktop
         protected override void OnPaintBackground(PaintEventArgs e) { Ui.PaintBack(e.Graphics, this); }
     }
 
+    // Holds the board. It scrolls only when FitBoard says so, never because something gets the focus.
+    class BoardPanel : Panel
+    {
+        protected override Point ScrollToControl(Control c) { return DisplayRectangle.Location; }
+    }
+
     class BackFlow : FlowLayoutPanel
     {
         public BackFlow() { DoubleBuffered = true; ResizeRedraw = true; }
@@ -1963,7 +1969,7 @@ namespace EasyDesktop
         static int IconSize { get { return U(new[] { 64, 92, 128 }[Store.TileSize]); } }
         static int Gap { get { return U(20); } }
 
-        int Count { get { return Items.Count + (Editing && !Exact ? 1 : 0); } }       // with a layout of its own, "Add" is a button beside "Move"
+        int Count { get { return Items.Count + (Editing && !Exact ? 1 : 0); } }       // with a layout of its own, "Add" is a button in the menu
         int Total { get { return Editing ? Count : Items.Count + Extras.Count; } }
         int Fits(int width) { return Math.Max(1, (width - Gap) / (W + Gap)); }
         int Columns
@@ -1994,7 +2000,7 @@ namespace EasyDesktop
         bool IsSmall(int i) { return LooksSmall(i) && !IsFree(i); }
         int SmallCount { get { return Enumerable.Range(0, Items.Count).Count(IsSmall); } }
         bool HasList { get { return Extras.Count > 0 || SmallCount > 0; } }
-        bool Has(int block) { return block == TileBlock ? Editing || Enumerable.Range(0, Items.Count).Any(i => !IsSmall(i) && !IsFree(i)) : block == ListBlock ? HasList : !Store.TopBar && Store.ShowClock; }
+        bool Has(int block) { return block == TileBlock ? (Editing && !Exact) || Enumerable.Range(0, Items.Count).Any(i => !IsSmall(i) && !IsFree(i)) : block == ListBlock ? HasList : !Store.TopBar && Store.ShowClock; }
 
         static int SmallW { get { return U(new[] { 170, 185, 200 }[Store.TileSize]); } }
         static int SmallH { get { return U(new[] { 44, 46, 48 }[Store.TileSize]); } }
@@ -2070,15 +2076,14 @@ namespace EasyDesktop
             }
         }
 
-        // The buttons on a block while editing: move, columns (not for the clock) and add
+        // The buttons on a block while editing: move, columns (not for the clock)
         Rectangle Handle(int block) { return Chip(block, 0); }
         Rectangle Chip(int block, int n)
         {
             if (n == 1 && block == ClockBlock) return Rectangle.Empty;
-            if (n == 2 && (block != TileBlock || !Exact)) return Rectangle.Empty;
-            var at = new[] { 0, 84, 224, 334 };
+            var at = new[] { 0, 84, 224 };
             var r = Block(block);
-            int all = U(at[block == TileBlock && Exact ? 3 : block == ClockBlock ? 1 : 2]);
+            int all = U(at[block == ClockBlock ? 1 : 2]);
             int x = Math.Max(0, Math.Min(r.X + Gap, Width - all)), y = Math.Max(0, r.Y + U(2));
             return new Rectangle(x + U(at[n]), y, U(at[n + 1] - at[n] - 4), U(34));
         }
@@ -2131,7 +2136,7 @@ namespace EasyDesktop
             Put(held, new Point(x, y));
             // The view follows along near the edge
             var panel = Parent as ScrollableControl;
-            if (panel != null)
+            if (panel != null && panel.AutoScroll)
             {
                 int now = -panel.AutoScrollPosition.Y, seen = p.Y - now, step = U(24);
                 if (seen < step * 2 && now > 0) panel.AutoScrollPosition = new Point(0, Math.Max(0, now - step));
@@ -2161,13 +2166,12 @@ namespace EasyDesktop
                 Label(g, L.T("Move"), r, Store.Dark ? Color.Black : Color.White, 11f, FontStyle.Bold);
                 int n = b == ListBlock ? ListColumns : Store.Columns[b];
                 if (b != ClockBlock) Small(g, n == 0 ? L.T("Columns: Auto") : L.T("Columns: {0}", n), Chip(b, 1));
-                if (b == TileBlock && Exact) Small(g, "+ " + L.T("Add"), Chip(b, 2));
             }
         }
 
         bool OnChip(Point p)
         {
-            return Editing && group == null && Enumerable.Range(0, 3).Any(b => Has(b) && Enumerable.Range(0, 3).Any(n => Chip(b, n).Contains(p)));
+            return Editing && group == null && Enumerable.Range(0, 3).Any(b => Has(b) && Enumerable.Range(0, 2).Any(n => Chip(b, n).Contains(p)));
         }
 
         // Returns true if the point is on a handle or a columns button
@@ -2177,7 +2181,6 @@ namespace EasyDesktop
             for (int b = 2; b >= 0; b--)
             {
                 if (!Has(b)) continue;
-                if (Chip(b, 2).Contains(p)) { if (AddClicked != null) BeginInvoke(AddClicked); return true; }
                 if (Chip(b, 1).Contains(p))
                 {
                     if (b == ListBlock) Store.Columns[b] = ListColumns == 1 ? 2 : 1;
@@ -2363,12 +2366,12 @@ namespace EasyDesktop
 
         Rectangle EditBtn(Rectangle r)
         {
-            if (Slim(r)) { int m = U(34); return new Rectangle(r.Right - 2 * m - U(12), r.Y + (r.Height - m) / 2, m, m); }
+            if (Slim(r)) { int m = U(28); return new Rectangle(r.Right - 2 * m - U(9), r.Y + (r.Height - m) / 2, m, m); }
             return new Rectangle(r.X + U(10), r.Bottom - U(50), r.Width / 2 - U(14), U(40));
         }
         Rectangle RemoveBtn(Rectangle r)
         {
-            if (Slim(r)) { int m = U(34); return new Rectangle(r.Right - m - U(6), r.Y + (r.Height - m) / 2, m, m); }
+            if (Slim(r)) { int m = U(28); return new Rectangle(r.Right - m - U(6), r.Y + (r.Height - m) / 2, m, m); }
             return new Rectangle(r.X + r.Width / 2 + U(4), r.Bottom - U(50), r.Width / 2 - U(14), U(40));
         }
 
@@ -2636,7 +2639,7 @@ namespace EasyDesktop
         void Carry(Point p)
         {
             var s = Items[grabbed];
-            bool list = HasList && !s.IsNews && Block(ListBlock).Contains(p), tiles = !list && Block(TileBlock).Contains(p);
+            bool list = HasList && !s.IsNews && Block(ListBlock).Contains(p), tiles = !list && Has(TileBlock) && Block(TileBlock).Contains(p);
             if (!Exact && !list) { if (s.Look == Shortcut.Small && tiles) Change(s, look == Shortcut.Small ? 0 : look); return; }
             if (list || tiles)
             {
@@ -2667,6 +2670,7 @@ namespace EasyDesktop
         {
             base.OnMouseMove(e);
             mouse = e.Location;
+            if ((held >= 0 || dragging) && (e.Button & MouseButtons.Left) == 0) EndDrag();      // the button was released somewhere else
             if (held >= 0) { MoveBlock(e.Location); return; }
             if (grabbed >= 0 && !dragging && Math.Abs(e.X - down.X) + Math.Abs(e.Y - down.Y) > U(10))
             {
@@ -2721,16 +2725,20 @@ namespace EasyDesktop
         {
             base.OnMouseUp(e);
             if (e.Button != MouseButtons.Left) return;
-            bool moved = dragging || handled, done = dragging || held >= 0;
-            handled = false;
-            held = lineX = lineY = -1;
-            dragging = false;
-            grabbed = -1;
-            if (done && Dragging != null) Dragging(false);
-            Invalidate();
+            bool moved = dragging || handled;
+            EndDrag();
             if (moved) return;
 
             Choose(e.Location);
+        }
+
+        void EndDrag()
+        {
+            bool done = dragging || held >= 0;
+            handled = dragging = false;
+            held = grabbed = lineX = lineY = -1;
+            if (done && Dragging != null) Dragging(false);
+            Invalidate();
         }
 
         void Choose(Point at)
@@ -2797,7 +2805,7 @@ namespace EasyDesktop
                 if (best >= 0) over = best;
             }
             var panel = Parent as ScrollableControl;
-            if (group == null && panel != null)
+            if (group == null && panel != null && panel.AutoScroll)
             {
                 var r = Area(over);
                 int y = -panel.AutoScrollPosition.Y;
@@ -2870,7 +2878,7 @@ namespace EasyDesktop
         readonly FlowLayoutPanel tools;
         readonly Label clock, date, hint;
         bool updateReady;       // Windows has an update ready
-        readonly Btn overBtn, nextBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn, addonBtn, barBtn, tidyBtn, menuBtn, clockBtn, extraBtn, screenBtn;
+        readonly Btn overBtn, nextBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn, addonBtn, barBtn, tidyBtn, menuBtn, clockBtn, extraBtn, screenBtn, addBtn;
         readonly Timer timer = new Timer { Interval = 1000 }, checkTimer = new Timer { Interval = 5000 }, newsTimer = new Timer { Interval = 10 * 60 * 1000 };
         bool allowClose;
         bool menuDown;          // the menu is at the bottom, so what is at the top can be reached
@@ -2922,10 +2930,11 @@ namespace EasyDesktop
             tidyBtn = new Btn("", (s, e) => { Array.Clear(Store.Place, 0, Store.Place.Length); Array.Clear(Store.Columns, 0, Store.Columns.Length); foreach (var i in Items) i.At = null; Store.Screen = Size.Empty; ShowAll(); }).NoFocus();
             clockBtn = new Btn("", (s, e) => { Store.ShowClock = !Store.ShowClock; ShowAll(); }).NoFocus();
             extraBtn = new Btn("", (s, e) => { using (var d = new ButtonsDialog()) if (d.ShowDialog(this) == DialogResult.OK) ShowAll(); }).NoFocus();
+            addBtn = new Btn("", (s, e) => ShowAdd()).NoFocus();
             screenBtn = new Btn("", (s, e) => { using (var d = new ScreensDialog(Monitors.Number(this))) if (d.ShowDialog(this) == DialogResult.OK) ShowAll(); }).NoFocus();
             menuBtn = new Btn("", (s, e) => { menuDown = !menuDown; ShowAll(); }).NoFocus();
             tools = new BackFlow { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Ui.U(24), Ui.U(4), Ui.U(16), 0), Visible = false };
-            tools.Controls.AddRange(new Control[] { menuBtn, sizeBtn, lookBtn, picBtn, langBtn, fullBtn, screenBtn, barBtn, clockBtn, extraBtn, tidyBtn, autoBtn, pinBtn, copyBtn, addonBtn, updateBtn, closeBtn });
+            tools.Controls.AddRange(new Control[] { addBtn, menuBtn, sizeBtn, lookBtn, picBtn, langBtn, fullBtn, screenBtn, barBtn, clockBtn, extraBtn, tidyBtn, autoBtn, pinBtn, copyBtn, addonBtn, updateBtn, closeBtn });
             tools.Controls.Add(hint = new Label
             {
                 BackColor = Color.Transparent, AutoSize = true, Font = new Font("Segoe UI", 11f), Margin = new Padding(Ui.U(6), Ui.U(12), 0, 0),
@@ -2939,7 +2948,7 @@ namespace EasyDesktop
             board.Dragging += on => { if (Floating) { tools.Visible = !on; if (!Store.TopBar) top.Visible = !on; } };
             Resize += (s, e) => PlaceMenu();
 
-            scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+            scroll = new BoardPanel { Dock = DockStyle.Fill };
             scroll.Controls.Add(board);
             scroll.Resize += (s, e) => FitBoard();
             scroll.Scroll += (s, e) => board.Invalidate();
@@ -3069,7 +3078,7 @@ namespace EasyDesktop
             float zoom = !own ? 1 : Math.Max(0.4f, Math.Min(3, Math.Min((float)Now.Width / Store.Screen.Width, (float)Now.Height / Store.Screen.Height)));
             if (Math.Abs(zoom - 1) < 0.02f) zoom = 1;
             if (zoom != Board.Zoom) { Board.Zoom = zoom; board.LoadIcons(); }
-            menuBtn.Visible = Floating;
+            menuBtn.Visible = addBtn.Visible = Floating;
             hint.Text = L.T(Floating ? "Drag \"Move\" to place a block. Drag an icon anywhere, or to the list to make it small." : "Drag a tile to move it. Ctrl+Shift+T opens this view again.")
                 + "  Version " + Program.Version + Addons.Names;
             Ui.Menu.Clear();
@@ -3098,12 +3107,25 @@ namespace EasyDesktop
                 Invalidate(true);
             }
             UseFolder();    // makes a new collage only if the window or the tiles have changed size
-            board.Location = new Point(0, scroll.AutoScrollPosition.Y);
-            // Make room for the scroll bar in advance, so a horizontal one does not appear too
+            // The scroll bar is only there when the tiles do not fit. Otherwise Windows can keep both bars, because each of them takes the room of the other.
+            scroll.SuspendLayout();
             board.Width = scroll.Width;
             board.Stage = scroll.Height;
-            if (board.NeededHeight > scroll.Height) board.Width = scroll.Width - SystemInformation.VerticalScrollBarWidth;
-            board.Height = Math.Max(board.NeededHeight, scroll.Height);
+            bool scrolls = board.NeededHeight > scroll.Height;
+            if (!scrolls)
+            {
+                if (scroll.AutoScroll) { scroll.AutoScrollPosition = Point.Empty; scroll.AutoScroll = false; }
+                board.Bounds = new Rectangle(0, 0, scroll.Width, scroll.Height);
+            }
+            else
+            {
+                // Make room for the bar in advance, so a horizontal one does not appear too
+                int wide = scroll.Width - SystemInformation.VerticalScrollBarWidth;
+                board.Bounds = new Rectangle(0, scroll.AutoScroll ? scroll.AutoScrollPosition.Y : 0, wide, board.Height);
+                board.Height = Math.Max(board.NeededHeight, scroll.Height);
+                scroll.AutoScroll = true;
+            }
+            scroll.ResumeLayout(true);
             board.Invalidate();
         }
 
@@ -3127,6 +3149,7 @@ namespace EasyDesktop
             barBtn.Text = L.T(Store.TopBar ? "Top bar: Yes" : "Top bar: No");
             tidyBtn.Text = L.T("Standard layout");
             tidyBtn.Visible = Laid;
+            addBtn.Text = "+ " + L.T("Add");
             screenBtn.Text = L.T("Screens");
             screenBtn.Visible = Monitors.All.Length > 1;
             clockBtn.Text = L.T(Store.ShowClock ? "Clock: Yes" : "Clock: No");
