@@ -168,3 +168,6 @@ Show EasyDesktop on => Vis EasyDesktop på
 The main screen => Hovedskærmen
 Screen {0} => Skærm {0}
 Make the other screens black => Gør de andre skærme sorte
+Read about add-ons => Læs om tilføjelser
+Save a template for your own => Gem en skabelon til din egen
+The template is saved. The first lines in it say how to build it. => Skabelonen er gemt. De første linjer i den fortæller, hvordan den bygges.

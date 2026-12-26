@@ -97,9 +97,11 @@ You can build on EasyDesktop without changing it. An add-on is a `.dll` file in 
 
 **To add one:** Open the editing view with Ctrl+Shift+T, choose **Add-ons → Add from a file**, or drag the file into the window. It is removed in the same place.
 
-**To share one:** Send the `.dll` file, or make a package: a `.zip` with the `.dll` in a folder called `addons`. If you put the files from a backup in the same `.zip`, your shortcuts, icons and background come with it.
+**To make your own:** Choose **Add-ons → Save a template for your own**. You get a small working example, and the first lines in it say how to build it.
 
-An add-on can react when a tile is clicked, ask a question, show its own windows and have its own settings in `indstillinger.txt`. See [HelloAddon.cs](examples/HelloAddon.cs), which also shows how to build it with the compiler that is already in Windows.
+**To share one:** Put it in your own repo on GitHub with the topic `easydesktop-addon`, so others can find it in the [list of add-ons](https://github.com/topics/easydesktop-addon). Nobody checks what is in that list, so look at the code before you use one. You can also just send the `.dll` file, or make a package: a `.zip` with the `.dll` in a folder called `addons`. If you put the files from a backup in the same `.zip`, your shortcuts, icons and background come with it.
+
+An add-on can react when a tile is clicked, ask a question, show its own windows and have its own settings in `indstillinger.txt`. The template is [HelloAddon.cs](examples/HelloAddon.cs), built with the compiler that is already in Windows.
 
 An add-on is a program and can do everything you can do on the PC. Use only add-ons from someone you trust.
 
@@ -137,7 +139,13 @@ Do not turn off your antivirus or Smart App Control just to run it. If Windows s
 
 The folder `web` holds a version that runs in the browser. It suits PCs where Smart App Control stops unknown programs, and iPhone, iPad and Android. It reads the same backup files.
 
-**Put it online (free with Cloudflare Pages):** Workers & Pages → Create → Pages → Connect to Git → choose the repo. Root directory: `web`. Build command: empty. Build output directory: `public`.
+**Get your own, free with Cloudflare:**
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/kennethhandersen/easydesktop/tree/main/web)
+
+Press the button, sign in to Cloudflare and GitHub, and follow the steps. You get your own copy with your own address. It does not follow new versions here by itself.
+
+To follow new versions, fork this repo instead. In Cloudflare, create a Worker from the fork and set the root directory to `web`. Then press **Sync fork** on GitHub when there is something new. Cloudflare Pages also works: root directory `web`, no build command, output directory `public`.
 
 - **On a PC:** Open the page in Edge → menu → Apps → Install this site as an app. Say yes to starting it at sign-in.
 - **On iPhone and iPad:** Open the page in Safari → Share → Add to Home Screen.

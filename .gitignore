@@ -5,3 +5,5 @@ background.*
 bin/
 obj/
 out/
+node_modules/
+.wrangler/

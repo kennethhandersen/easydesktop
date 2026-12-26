@@ -36,14 +36,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.18.2.0")]
-[assembly: AssemblyFileVersion("1.18.2.0")]
+[assembly: AssemblyVersion("1.18.3.0")]
+[assembly: AssemblyFileVersion("1.18.3.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.18.2";
+        public const string Version = "1.18.3";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -2896,7 +2896,7 @@ namespace EasyDesktop
             board = new Board(Store.Load());
             Ui.Use(Store.Dark);
             Text = "EasyDesktop";
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            try { Dialog.Own = Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             AutoScaleMode = AutoScaleMode.None;
             MinimumSize = new Size(Ui.U(640), Ui.U(440));
             Size = new Size(Ui.U(1100), Ui.U(720));
@@ -3384,11 +3384,18 @@ namespace EasyDesktop
             var have = Addons.Files();
             string what;
             using (var d = new ChoiceDialog(L.T("Add-ons"), L.T("What would you like to do?"),
-                new[] { L.T("Add from a file") }.Concat(have.Select(f => L.T("Remove \"{0}\"", Path.GetFileNameWithoutExtension(f)))).Concat(new[] { L.T("Cancel") }).ToArray(),
-                new[] { "add" }.Concat(have).Concat(new[] { "" }).ToArray()))
+                new[] { L.T("Add from a file"), L.T("Save a template for your own"), L.T("Read about add-ons") }.Concat(have.Select(f => L.T("Remove \"{0}\"", Path.GetFileNameWithoutExtension(f)))).Concat(new[] { L.T("Cancel") }).ToArray(),
+                new[] { "add", "template", "read" }.Concat(have).Concat(new[] { "" }).ToArray()))
             {
                 if (d.ShowDialog(this) != DialogResult.OK || d.Choice == "") return;
                 what = d.Choice;
+            }
+            if (what == "template") { SaveTemplate(); return; }
+            if (what == "read")
+            {
+                try { Process.Start(new ProcessStartInfo("https://github.com/kennethhandersen/easydesktop#add-ons") { UseShellExecute = true }); }
+                catch (Exception ex) { MessageBox.Show(this, ex.Message, "EasyDesktop"); }
+                return;
             }
             if (what == "add")
             {
@@ -3400,6 +3407,26 @@ namespace EasyDesktop
                 "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes || !Store.Save(Items)) return;
             try { Addons.Remove(what); Addons.Restart(); Quit(); }
             catch (Exception ex) { MessageBox.Show(this, L.T("It did not work.") + "\n\n" + ex.Message, "EasyDesktop"); }
+        }
+
+        // The example from GitHub, with the name of the file and the right address of this program in the command that builds it
+        void SaveTemplate()
+        {
+            using (var f = new SaveFileDialog { Title = L.T("Save a template for your own"), FileName = "MyAddon.cs", DefaultExt = "cs", Filter = "C#|*.cs" })
+                try
+                {
+                    if (f.ShowDialog(this) != DialogResult.OK) return;
+                    string text;
+                    using (var s = typeof(MainForm).Assembly.GetManifestResourceStream("HelloAddon.cs"))
+                    using (var r = new StreamReader(s, Encoding.UTF8)) text = r.ReadToEnd();
+                    string name = Regex.Replace(Path.GetFileNameWithoutExtension(f.FileName), @"\W", "");
+                    if (name == "" || char.IsDigit(name[0]) || name == "Addon") name = "My" + name;
+                    text = text.Replace("HelloAddon.cs", "\"" + Path.GetFileName(f.FileName) + "\"").Replace("HelloAddon", name)
+                        .Replace("/reference:EasyDesktop.exe", "/reference:\"" + Application.ExecutablePath + "\"").Replace("in a folder with EasyDesktop.exe:", "in the folder with this file:");
+                    File.WriteAllText(f.FileName, text.Replace("\r\n", "\n").Replace("\n", "\r\n"), new UTF8Encoding(true));
+                    MessageBox.Show(this, L.T("The template is saved. The first lines in it say how to build it."), "EasyDesktop");
+                }
+                catch (Exception ex) { MessageBox.Show(this, L.T("It did not work.") + "\n\n" + ex.Message, "EasyDesktop"); }
         }
 
         void AddAddon(string file)
@@ -3758,6 +3785,8 @@ namespace EasyDesktop
     // =====================================================================
     class Dialog : Form
     {
+        public static Icon Own;     // the program's icon, set by the main window
+
         protected Dialog(string title, int w, int h)
         {
             Text = title;
@@ -3767,6 +3796,7 @@ namespace EasyDesktop
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = ShowInTaskbar = false;
+            if (Own != null) Icon = Own;
             StartPosition = FormStartPosition.CenterParent;
             ClientSize = new Size(Ui.U(w), Ui.U(h));
         }

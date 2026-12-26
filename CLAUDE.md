@@ -60,11 +60,11 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 - Add-ons are loaded only from `addons` next to the program, never from the shared folder.
 - A package is a `.zip` with `addons/*.dll` and, if wanted, the same files as a backup. Others make them, so the form must not change. Nothing is installed without asking first.
 - Unknown lines in `indstillinger.txt` belong to add-ons and are kept when saving.
-- `examples/HelloAddon.cs` must always build.
+- `examples/HelloAddon.cs` must always build. It is also inside the program as the template that users can save, and `SaveTemplate` replaces the name and the address in it.
 
 ## Web version (`web`)
 
-- Plain HTML, CSS and JavaScript without a build step in `web/public`; small helpers in `web/functions/api` (Cloudflare Pages Functions) fetch news, places and logos.
+- Plain HTML, CSS and JavaScript without a build step in `web/public`; small helpers in `web/functions/api` fetch news, places and logos. They run both as Cloudflare Pages Functions and through `web/worker.js`, which the **Deploy to Cloudflare** button uses. A new helper must be added in `worker.js` too.
 - Same format as the Windows version: `genveje.txt` and the backup zip must work both ways. If the format changes in one place, change it in the other too.
 - Texts are written with `T('English')` and translated in `web/public/languages.js`. It has its own version in `VERSION` in `app.js`.
 - Text from users and feeds is inserted only with `textContent`, and addresses must go through `safe()` or `publicUrl()`.

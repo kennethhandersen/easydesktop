@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="EasyDesktop.cs" />
+    <EmbeddedResource Include="examples/HelloAddon.cs" LogicalName="HelloAddon.cs" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.Web.Extensions" />
   </ItemGroup>
