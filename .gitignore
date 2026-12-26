@@ -1,3 +1,7 @@
 # Built program and own background pictures
 *.exe
 background.*
+
+bin/
+obj/
+out/

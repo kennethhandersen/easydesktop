@@ -28,6 +28,9 @@ using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
 [assembly: AssemblyProduct("EasyDesktop")]
+[assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
+[assembly: AssemblyCompany("Kenneth Andersen")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
 [assembly: AssemblyVersion("1.14.0.0")]
 [assembly: AssemblyFileVersion("1.14.0.0")]
 

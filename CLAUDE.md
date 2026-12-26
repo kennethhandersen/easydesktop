@@ -11,7 +11,7 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 
 ## Code
 
-- One source file, `EasyDesktop.cs` (WinForms, UTF-8 with BOM), built by `.github/workflows/build.yml` with Windows' own csc.exe. **C# 5 only** (no `$""`, `?.`, `nameof`), no NuGet.
+- One source file, `EasyDesktop.cs` (WinForms, UTF-8 with BOM), built by `.github/workflows/build.yml` with `dotnet build` (`EasyDesktop.csproj`, .NET Framework 4.8). **C# 5 only** (no `$""`, `?.`, `nameof`), no NuGet.
 - Pixel sizes are written with `Ui.U(...)`, so they follow the scaling of the screen.
 
 ## Texts and languages

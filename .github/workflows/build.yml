@@ -5,7 +5,7 @@ name: Build
 on:
   push:
     branches: [main]
-    paths: ['EasyDesktop.cs', 'easydesktop.ico', 'languages/**', '.github/workflows/build.yml']
+    paths: ['EasyDesktop.cs', 'easydesktop.ico', 'EasyDesktop.csproj', 'languages/**', '.github/workflows/build.yml']
   workflow_dispatch:
 
 permissions:
@@ -22,9 +22,9 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          # the C# compiler that comes with Windows
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize /codepage:65001 /r:System.IO.Compression.dll /r:System.Web.Extensions.dll /win32icon:easydesktop.ico /out:EasyDesktop.exe EasyDesktop.cs
+          dotnet build EasyDesktop.csproj -c Release -o out
           if ($LASTEXITCODE) { exit 1 }
+          Copy-Item out\EasyDesktop.exe .
           $v = [regex]::Match((Get-Content EasyDesktop.cs -Raw), 'const string Version = "([0-9.]+)"').Groups[1].Value
           $file = (Get-Item EasyDesktop.exe).VersionInfo.FileVersion
           if (-not $v -or $file -ne "$v.0") { throw "The versions do not match: $v and $file" }
@@ -32,6 +32,12 @@ jobs:
           Copy-Item EasyDesktop.exe, languages, README.md, LICENSE package\EasyDesktop -Recurse
           Compress-Archive package\EasyDesktop "EasyDesktop-$v.zip"
           "VERSION=$v" >> $env:GITHUB_ENV
+      - name: Keep a test copy
+        uses: actions/upload-artifact@v4
+        with:
+          name: test
+          path: EasyDesktop-*.zip
+          retention-days: 14
       - name: Publish release
         shell: pwsh
         env:
