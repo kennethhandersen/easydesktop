@@ -179,3 +179,4 @@ Colour for markings and buttons => Farbe für Markierungen und Schaltflächen
 Choose a colour => Farbe wählen
 Standard colour => Standardfarbe
 Wide icons, for example of games, fill the tile => Breite Symbole, zum Beispiel von Spielen, füllen die Kachel
+Windows did not turn off or restart. => Windows wurde nicht ausgeschaltet oder neu gestartet.

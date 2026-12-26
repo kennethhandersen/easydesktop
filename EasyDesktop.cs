@@ -36,14 +36,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.20.2.0")]
-[assembly: AssemblyFileVersion("1.20.2.0")]
+[assembly: AssemblyVersion("1.20.3.0")]
+[assembly: AssemblyFileVersion("1.20.3.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.20.2";
+        public const string Version = "1.20.3";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -1781,11 +1781,36 @@ namespace EasyDesktop
         [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr token, bool all, ref Privilege p, int size, IntPtr old, IntPtr oldSize);
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern uint InitiateShutdown(string machine, string message, int seconds, int flags, uint reason);
 
-        // Windows creates these keys when an update needs a restart. They are only read.
+        static volatile bool asked;      // the answer from Windows Update
+
+        // Asks Windows Update itself. It can be slow, so it is done in the background.
+        public static void Ask()
+        {
+            ThreadPool.QueueUserWorkItem(o =>
+            {
+                try
+                {
+                    var type = Type.GetTypeFromProgID("Microsoft.Update.SystemInfo");
+                    asked = type != null && (bool)type.InvokeMember("RebootRequired", System.Reflection.BindingFlags.GetProperty, null, Activator.CreateInstance(type), null);
+                }
+                catch { }
+            });
+        }
+
+        // Windows sets these when an update is ready to be finished. They are only read.
         public static bool UpdateReady
         {
             get
             {
+                if (asked) return true;
+                // The start menu uses this one to show "Update and shut down"
+                try
+                {
+                    using (var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+                    using (var k = root.OpenSubKey(@"SOFTWARE\Microsoft\WindowsUpdate\Orchestrator"))
+                        if (k != null && Convert.ToInt32(k.GetValue("ShutdownFlyoutOptions", 0)) != 0) return true;
+                }
+                catch { }
                 try
                 {
                     using (var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
@@ -1801,7 +1826,8 @@ namespace EasyDesktop
         public static void Off(bool restart, bool update)
         {
             if (update && WithUpdate(restart)) return;
-            Process.Start(new ProcessStartInfo("shutdown.exe", (restart ? "/r" : "/s") + " /t 0") { UseShellExecute = false, CreateNoWindow = true });
+            using (var p = Process.Start(new ProcessStartInfo("shutdown.exe", (restart ? "/r" : "/s") + " /t 0") { UseShellExecute = false, CreateNoWindow = true }))
+                if (p.WaitForExit(4000) && p.ExitCode != 0 && p.ExitCode != 1115) throw new System.ComponentModel.Win32Exception(p.ExitCode);     // 1115 = already on its way
         }
 
         static bool WithUpdate(bool restart)
@@ -3294,6 +3320,7 @@ namespace EasyDesktop
             if (clock.Text != t)
             {
                 clock.Text = t;
+                Power.Ask();
                 if (updateReady != Power.UpdateReady) { updateReady = !updateReady; ShowOff(); PlaceButtons(); }
             }
             d = char.ToUpper(d[0]) + d.Substring(1);
@@ -3733,7 +3760,7 @@ namespace EasyDesktop
             {
                 if (d.ShowDialog(this) != DialogResult.OK || d.Choice == "") return;
                 try { Power.Off(d.Choice == "/r", update); }
-                catch (Exception ex) { MessageBox.Show(this, ex.Message, "EasyDesktop"); }
+                catch (Exception ex) { MessageBox.Show(this, L.T("Windows did not turn off or restart.") + "\n\n" + ex.Message, "EasyDesktop"); }
             }
         }
 

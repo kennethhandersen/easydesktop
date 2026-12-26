@@ -179,3 +179,4 @@ Colour for markings and buttons => Farve til markeringer og knapper
 Choose a colour => Vælg farve
 Standard colour => Standardfarve
 Wide icons, for example of games, fill the tile => Brede ikoner, for eksempel af spil, fylder feltet
+Windows did not turn off or restart. => Windows slukkede eller genstartede ikke.
