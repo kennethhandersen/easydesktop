@@ -36,14 +36,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.16.0.0")]
-[assembly: AssemblyFileVersion("1.16.0.0")]
+[assembly: AssemblyVersion("1.17.0.0")]
+[assembly: AssemblyFileVersion("1.17.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.16.0";
+        public const string Version = "1.17.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -158,6 +158,8 @@ namespace EasyDesktop
         public string Kind;     // web, app, fil (file), mappe (folder), mail (Outlook), gruppe (group) or nyheder (news, RSS)
         public string Name;
         public string Target;
+        public const int Picture = 1, Small = 2;
+        public int Look;            // 0 = tile with an icon, 1 = tile filled by a picture, 2 = small shortcut in the list
         public Image Icon;
         public Image Cover;     // a wide picture that fills the tile; only with the setting "covers"
         public string NewIcon;  // icon chosen in the editing view but not saved yet; "" = back to the default
@@ -1040,9 +1042,66 @@ namespace EasyDesktop
         // Set only in indstillinger.txt: covers=1 (wide icons fill the tile), accent=#RRGGBB
         public static bool Covers;
         public static string Accent = "";
+
+        // The layout. The blocks are 0 = tiles, 1 = the list of small shortcuts, 2 = the clock.
+        // A place is how far the block is across and down, from 0 to 1, so it fits any screen. Down is to the top of the block,
+        // so it stays when tiles are added; 1 = at the bottom. null = the program finds the place.
+        public static readonly PointF?[] Place = new PointF?[3];
+        public static readonly int[] Columns = new int[3];      // 0 = the program decides
+        public static bool TopBar = true, ShowClock = true;
+        static readonly string[] Blocks = { "tiles", "list", "clock" };
+        static readonly List<string> small = new List<string>(), wide = new List<string>();     // names of tiles with another look
+        public static bool Moved { get { return Place.Any(p => p != null); } }
+
+        // The look is not in genveje.txt, so older versions can still read it
+        public static List<Shortcut> Looks(List<Shortcut> list)
+        {
+            foreach (var s in list) s.Look = small.Contains(s.Name) ? Shortcut.Small : wide.Contains(s.Name) ? Shortcut.Picture : 0;
+            return list;
+        }
+
+        static void ReadLayout(string line)
+        {
+            int at = line.IndexOf('='), n;
+            if (at < 0) return;
+            string key = line.Substring(0, at), value = line.Substring(at + 1).Trim();
+            if (key == "topbar") TopBar = value != "0";
+            if (key == "clock") ShowClock = value != "0";
+            if (key == "tile.small") small.Add(value);
+            if (key == "tile.picture") wide.Add(value);
+            for (int i = 0; i < Blocks.Length; i++)
+            {
+                if (key == "columns." + Blocks[i] && int.TryParse(value, out n)) Columns[i] = Math.Max(0, Math.Min(12, n));
+                if (key != "place." + Blocks[i]) continue;
+                var p = value.Split(' ');
+                float x, y;
+                if (p.Length == 2 && float.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out x) && float.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out y)
+                    && x >= 0 && x <= 1 && y >= 0 && y <= 1) Place[i] = new PointF(x, y);
+            }
+        }
+
+        static string LayoutLines(List<Shortcut> list)
+        {
+            small.Clear(); wide.Clear();
+            small.AddRange(list.Where(s => s.Look == Shortcut.Small).Select(s => Clean(s.Name)));
+            wide.AddRange(list.Where(s => s.Look == Shortcut.Picture).Select(s => Clean(s.Name)));
+            var lines = new List<string>();
+            if (!TopBar) lines.Add("topbar=0");
+            if (!ShowClock) lines.Add("clock=0");
+            for (int i = 0; i < Blocks.Length; i++)
+            {
+                if (Place[i] != null) lines.Add(string.Format(CultureInfo.InvariantCulture, "place.{0}={1:0.#####} {2:0.#####}", Blocks[i], Place[i].Value.X, Place[i].Value.Y));
+                if (Columns[i] > 0) lines.Add("columns." + Blocks[i] + "=" + Columns[i]);
+            }
+            lines.AddRange(small.Select(s => "tile.small=" + s));
+            lines.AddRange(wide.Select(s => "tile.picture=" + s));
+            return string.Concat(lines.Select(l => l + "\r\n"));
+        }
+
         // Lines that are not ours, for example from an add-on. They are kept when saving.
         public static readonly List<string> Other = new List<string>();
-        static readonly string[] Known = { "stoerrelse", "moerk", "fuldskaerm", "sprog", "mappe", "covers", "accent" };
+        static readonly string[] Known = { "stoerrelse", "moerk", "fuldskaerm", "sprog", "mappe", "covers", "accent", "topbar", "clock", "tile.small", "tile.picture",
+            "place.tiles", "place.list", "place.clock", "columns.tiles", "columns.list", "columns.clock" };
 
         // PIN for the editing view and for closing the program: "salt:checksum", empty = none. Kept in its own file, so it is not part of a backup.
         // If the PIN is forgotten, delete pin.txt. It protects against accidents and curiosity, not against someone determined to get in.
@@ -1072,6 +1131,7 @@ namespace EasyDesktop
         public static List<Shortcut> Load()
         {
             TileSize = 1; Dark = false; FullScreen = true; Lang = ""; PictureFolder = ""; Covers = false; Accent = ""; Other.Clear();
+            TopBar = ShowClock = true; small.Clear(); wide.Clear(); Array.Clear(Place, 0, Place.Length); Array.Clear(Columns, 0, Columns.Length);
             try
             {
                 if (File.Exists(SettingsFile))
@@ -1083,6 +1143,7 @@ namespace EasyDesktop
                         if (line.StartsWith("fuldskaerm=")) FullScreen = line.Substring(11) == "1";
                         if (line.StartsWith("mappe=")) PictureFolder = line.Substring(6).Trim().Replace("windows:", Spotlight.Choice);     // "windows:" is from 1.8
                         if (line.StartsWith("sprog=")) Lang = line.Substring(6).Trim();
+                        ReadLayout(line);
                         if (line.StartsWith("covers=")) Covers = line.Substring(7).Trim() == "1";
                         if (line.StartsWith("accent=")) Accent = line.Substring(7).Trim();
                         if (line.Trim() != "" && !Known.Contains(line.Split('=')[0])) Other.Add(line);
@@ -1094,11 +1155,11 @@ namespace EasyDesktop
 
             // If the file is missing or damaged, the newest intact copy is used
             var list = Read(ListFile);
-            if (list != null) { CopyShared(); return Found(list); }
+            if (list != null) { CopyShared(); return Looks(Found(list)); }
             foreach (var copy in Copies())
             {
                 list = Read(copy);
-                if (list != null) return Found(list);
+                if (list != null) return Looks(Found(list));
             }
             if (Offline) return new List<Shortcut>();
             return new List<Shortcut>
@@ -1169,7 +1230,7 @@ namespace EasyDesktop
                 File.Move(temp, ListFile);
                 File.WriteAllText(SettingsFile, "stoerrelse=" + TileSize + "\r\nmoerk=" + (Dark ? "1" : "0") +
                     "\r\nfuldskaerm=" + (FullScreen ? "1" : "0") + "\r\nsprog=" + Lang + "\r\nmappe=" + PictureFolder + "\r\n" +
-                    (Covers ? "covers=1\r\n" : "") + (Accent != "" ? "accent=" + Accent + "\r\n" : "") + string.Concat(Other.Select(o => o + "\r\n")), new UTF8Encoding(false));
+                    (Covers ? "covers=1\r\n" : "") + (Accent != "" ? "accent=" + Accent + "\r\n" : "") + LayoutLines(list) + string.Concat(Other.Select(o => o + "\r\n")), new UTF8Encoding(false));
                 if (Pin != "") File.WriteAllText(PinFile, Pin); else File.Delete(PinFile);
                 CopyShared();
                 return true;
@@ -1613,9 +1674,15 @@ namespace EasyDesktop
         {
             bool restart = Symbol == "/r";
             int s = Ui.U(34);
-            var r = new Rectangle(Ui.U(12), (Height - s) / 2, s, s);
-            var back = restart ? Color.FromArgb(245, 184, 0) : Color.FromArgb(208, 40, 40);
-            var front = restart ? Color.FromArgb(40, 32, 0) : Color.White;
+            Sign(g, new Rectangle(Ui.U(12), (Height - s) / 2, s, s), restart);
+        }
+
+        // Red turn-off or yellow round arrow. "Start over" is not about the computer, so its arrow has another colour.
+        public static void Sign(Graphics g, Rectangle r, bool restart, bool plain = false)
+        {
+            int s = r.Width;
+            var back = plain ? Color.FromArgb(40, 110, 200) : restart ? Color.FromArgb(245, 184, 0) : Color.FromArgb(208, 40, 40);
+            var front = restart && !plain ? Color.FromArgb(40, 32, 0) : Color.White;
             Ui.Box(g, r, 8, back, back, 1);
             float d = s * 0.5f, x = r.X + (s - d) / 2, y = r.Y + (s - d) / 2 + (restart ? 0 : s * 0.03f);
             using (var p = new Pen(front, s * 0.09f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
@@ -1696,12 +1763,12 @@ namespace EasyDesktop
         public static Image Cover(Shortcut s, int width)
         {
             string own = s.NewIcon ?? OwnIcon.Find(s.Name);
-            if (!Store.Covers || string.IsNullOrEmpty(own)) return null;
+            if ((!Store.Covers && s.Look != Shortcut.Picture) || string.IsNullOrEmpty(own)) return null;
             try
             {
                 using (var img = OwnIcon.Load(own))
                 {
-                    if (img.Width < img.Height * 1.2f) return null;
+                    if (s.Look != Shortcut.Picture && img.Width < img.Height * 1.2f) return null;
                     var bmp = new Bitmap(width, Math.Max(1, width * img.Height / img.Width), PixelFormat.Format32bppPArgb);
                     using (var g = Graphics.FromImage(bmp))
                     {
@@ -1819,7 +1886,7 @@ namespace EasyDesktop
         Shortcut group;     // the open group, whose shortcuts are shown large
         int over = -1, grabbed = -1;
         bool dragging;
-        bool pressedOutside;
+        bool pressedOutside, handled;
         DateTime groupOpened;
         Point down, mouse;
         readonly Timer feedback = new Timer { Interval = 300 };
@@ -1840,31 +1907,295 @@ namespace EasyDesktop
         static bool IsOpening(Shortcut s) { return (DateTime.UtcNow - s.Opened).TotalSeconds < 2.5; }
 
         static int W { get { return Ui.U(new[] { 170, 220, 290 }[Store.TileSize]); } }
-        int H { get { return Ui.U(new[] { 160, 205, 265 }[Store.TileSize]) + (Editing ? Ui.U(50) : 0); } }
+        // With a layout of its own the tiles keep their size while editing, so everything can be placed exactly
+        bool Exact { get { return Store.Moved || !Store.TopBar; } }
+        int H { get { return Ui.U(new[] { 160, 205, 265 }[Store.TileSize]) + (Editing && !Exact ? Ui.U(50) : 0); } }
         static int IconSize { get { return Ui.U(new[] { 64, 92, 128 }[Store.TileSize]); } }
         static int Gap { get { return Ui.U(20); } }
 
-        int Count { get { return Items.Count + (Editing ? 1 : 0); } }
-        int Columns { get { return Math.Max(1, (Width - Gap) / (W + Gap)); } }
+        int Count { get { return Items.Count + (Editing && !Exact ? 1 : 0); } }       // with a layout of its own, "Add" is a button beside "Move"
+        int Total { get { return Editing ? Count : Items.Count + Extras.Count; } }
+        int Fits(int width) { return Math.Max(1, (width - Gap) / (W + Gap)); }
+        int Columns
+        {
+            get
+            {
+                int fits = Fits(Width - (HasList ? ListSize.Width : 0));
+                return Store.Columns[TileBlock] > 0 ? Math.Min(fits, Store.Columns[TileBlock]) : fits;
+            }
+        }
 
         // The height of one row of tiles in daily use
         public int RowHeight { get { return Ui.U(new[] { 160, 205, 265 }[Store.TileSize]) + Gap; } }
 
-        public int NeededHeight { get { int rows, used; Slot(-1, out rows, out used); return Gap + rows * (H + Gap); } }
+        // ----- The blocks: the tiles, the list of small shortcuts and, without the top bar, the clock -----
+        const int TileBlock = 0, ListBlock = 1, ClockBlock = 2;
+
+        // What the top bar otherwise has, as small buttons at the end of the list: text and symbol
+        public class Extra { public string Text, Symbol; public Action Run; }
+        public readonly List<Extra> Extras = new List<Extra>();
+        public string Time = "", Date = "";
+        public int Stage;       // the height in daily use. The places are counted from it.
+        public event Action LayoutChanged;
+
+        bool IsSmall(int i) { return i < Items.Count && Items[i].Look == Shortcut.Small && !Items[i].IsNews && !Items[i].IsGroup; }
+        int SmallCount { get { return Enumerable.Range(0, Items.Count).Count(IsSmall); } }
+        bool HasList { get { return Extras.Count > 0 || SmallCount > 0; } }
+        bool Has(int block) { return block == TileBlock ? Editing || SmallCount < Items.Count : block == ListBlock ? HasList : !Store.TopBar && (Editing || Store.ShowClock); }
+
+        static int SmallW { get { return Ui.U(new[] { 190, 230, 290 }[Store.TileSize]); } }
+        static int SmallH { get { return Ui.U(new[] { 46, 56, 70 }[Store.TileSize]); } }
+        static int SmallGap { get { return Ui.U(10); } }
+        static bool Slim(Rectangle r) { return r.Height < Ui.U(80); }
+
+        // One column, or two if one would be too high
+        int ListColumns
+        {
+            get
+            {
+                if (Store.Columns[ListBlock] > 0) return Math.Min(2, Store.Columns[ListBlock]);
+                return ListHeight(1) > Stage ? 2 : 1;
+            }
+        }
+        int ListHeight(int columns)
+        {
+            int rows = (SmallCount + columns - 1) / columns, more = (Extras.Count + columns - 1) / columns;
+            return 2 * Gap - SmallGap + (rows + more) * (SmallH + SmallGap) + (rows > 0 && more > 0 ? SmallH / 2 : 0);
+        }
+        Size ListSize { get { int c = ListColumns; return new Size(2 * Gap - SmallGap + c * (SmallW + SmallGap), ListHeight(c)); } }
+
+        static Size ClockSize(string time, string date)
+        {
+            using (var big = new Font("Segoe UI", 44f, FontStyle.Bold))
+            using (var mid = new Font("Segoe UI", 17f))
+                return new Size(Math.Max(TextRenderer.MeasureText(time, big).Width, TextRenderer.MeasureText(date, mid).Width) + 2 * Gap + Ui.U(48), 2 * Gap + Ui.U(126));
+        }
+
+        Size TilesSize(int count)
+        {
+            int rows, used;
+            Slot(-1, count, out rows, out used);
+            return new Size(Gap + used * (W + Gap), Gap + rows * (H + Gap));
+        }
+
+        Size BlockSize(int block)
+        {
+            return block == ListBlock ? ListSize : block == ClockBlock ? ClockSize(Time, Date) : TilesSize(Count);
+        }
+
+        // Where a block is. It includes the gap around it.
+        Rectangle Block(int block)
+        {
+            var size = BlockSize(block);
+            int high = Math.Max(Stage, size.Height);
+            if (Store.Place[block] != null)
+            {
+                var p = Store.Place[block].Value;
+                return new Rectangle(new Point((int)Math.Round(p.X * Math.Max(0, Width - size.Width)), p.Y >= 1 ? high - size.Height : Math.Min(high - size.Height, (int)Math.Round(p.Y * Stage))), size);
+            }
+            if (block == ClockBlock) return new Rectangle(Point.Empty, size);
+            // With a picture behind them, the tiles are at the bottom, so faces are not covered
+            int free = high - size.Height, top = !Has(ClockBlock) || !Store.ShowClock || Store.Place[ClockBlock] != null ? 0 : Math.Min(free, BlockSize(ClockBlock).Height - Gap);
+            int left = block == ListBlock ? 0 : Math.Max(0, (Width + (HasList && Store.Place[ListBlock] == null ? ListSize.Width : 0) - size.Width) / 2);
+            return new Rectangle(new Point(left, Ui.HasBack ? free : top), size);
+        }
+
+        public int NeededHeight
+        {
+            get
+            {
+                int most = 0;
+                for (int b = 0; b < 3; b++) if (Has(b)) most = Math.Max(most, BlockSize(b).Height);
+                if (Editing && Exact) most = Math.Max(most, Stage);
+                return most;
+            }
+        }
+
+        // The buttons on a block while editing: move, columns (for the clock: shown or not) and add
+        Rectangle Handle(int block) { return Chip(block, 0); }
+        Rectangle Chip(int block, int n)
+        {
+            if (n == 2 && (block != TileBlock || !Exact)) return Rectangle.Empty;
+            var at = new[] { 0, 84, 224, 334 };
+            var r = Block(block);
+            int all = Ui.U(at[block == TileBlock && Exact ? 3 : 2]);
+            int x = Math.Max(0, Math.Min(r.X + Gap, Width - all)), y = Math.Max(0, r.Y + Ui.U(2));
+            return new Rectangle(x + Ui.U(at[n]), y, Ui.U(at[n + 1] - at[n] - 4), Ui.U(34));
+        }
+
+        int held = -1;      // the block that is being moved
+        Point heldAt;
+        int lineX = -1, lineY = -1;
+
+        // Fix all blocks where they are, so the others do not jump when one is moved
+        void Fix()
+        {
+            var now = Enumerable.Range(0, 3).Select(b => Has(b) ? Block(b) : Rectangle.Empty).ToArray();
+            for (int b = 0; b < 3; b++) if (Store.Place[b] == null && Has(b)) Put(b, now[b].Location);
+            if (LayoutChanged != null) LayoutChanged();
+        }
+
+        void Put(int block, Point at)
+        {
+            var size = BlockSize(block);
+            float x = Width - size.Width, y = Math.Max(Stage, size.Height) - size.Height;
+            Store.Place[block] = new PointF(x <= 0 ? 0 : Math.Max(0, Math.Min(1, at.X / x)), y <= 0 ? 0 : at.Y >= y - 1 ? 1 : Math.Max(0, at.Y / (float)Stage));
+        }
+
+        // Close to an edge, the middle or another block, it falls into place
+        static int Snap(int at, int size, int room, IEnumerable<int> starts, IEnumerable<int> ends, out int line)
+        {
+            line = -1;
+            int best = Ui.U(16), to = at;
+            var all = new List<int[]> { new[] { 0, 0 }, new[] { (room - size) / 2, room / 2 }, new[] { room - size, room - 1 } };
+            foreach (int s in starts) { all.Add(new[] { s, s }); all.Add(new[] { s - size, s }); }
+            foreach (int e in ends) { all.Add(new[] { e, e }); all.Add(new[] { e - size, e }); }
+            foreach (var a in all)
+                if (a[0] >= 0 && a[0] <= room - size && Math.Abs(a[0] - at) < best) { best = Math.Abs(a[0] - at); to = a[0]; line = a[1]; }
+            return to;
+        }
+
+        void MoveBlock(Point p)
+        {
+            var size = BlockSize(held);
+            var others = Enumerable.Range(0, 3).Where(b => b != held && Has(b)).Select(Block).ToList();
+            int x = Snap(p.X - heldAt.X, size.Width, Width, others.Select(o => o.X), others.Select(o => o.Right), out lineX);
+            int y = Snap(p.Y - heldAt.Y, size.Height, Math.Max(Stage, size.Height), others.Select(o => o.Y), others.Select(o => o.Bottom), out lineY);
+            Put(held, new Point(x, y));
+            // The view follows along near the edge
+            var panel = Parent as ScrollableControl;
+            if (panel != null)
+            {
+                int now = -panel.AutoScrollPosition.Y, seen = p.Y - now, step = Ui.U(24);
+                if (seen < step * 2 && now > 0) panel.AutoScrollPosition = new Point(0, Math.Max(0, now - step));
+                else if (seen > panel.ClientSize.Height - step * 2) panel.AutoScrollPosition = new Point(0, now + step);
+            }
+            Invalidate();
+        }
+
+        void PaintHandles(Graphics g)
+        {
+            for (int b = 0; b < 3; b++)
+            {
+                if (!Has(b)) continue;
+                var r = Handle(b);
+                if (b == held)
+                {
+                    var all = Block(b);
+                    using (var pen = new Pen(Ui.Accent, Ui.U(2)) { DashStyle = DashStyle.Dash }) g.DrawRectangle(pen, all.X + 1, all.Y + 1, all.Width - 3, all.Height - 3);
+                    using (var pen = new Pen(Ui.Accent, 1))
+                    {
+                        if (lineX >= 0) g.DrawLine(pen, lineX, 0, lineX, Height);
+                        if (lineY >= 0) g.DrawLine(pen, 0, lineY, Width, lineY);
+                    }
+                }
+                Ui.Box(g, r, 8, Ui.Accent, Ui.Accent, 1);
+                Label(g, L.T("Move"), r, Store.Dark ? Color.Black : Color.White, 11f, FontStyle.Bold);
+                int n = b == ListBlock ? ListColumns : Store.Columns[b];
+                Small(g, b == ClockBlock ? L.T(Store.ShowClock ? "Show: Yes" : "Show: No") : n == 0 ? L.T("Columns: Auto") : L.T("Columns: {0}", n), Chip(b, 1));
+                if (b == TileBlock && Exact) Small(g, "+ " + L.T("Add"), Chip(b, 2));
+            }
+        }
+
+        bool OnChip(Point p)
+        {
+            return Editing && group == null && Enumerable.Range(0, 3).Any(b => Has(b) && Enumerable.Range(0, 3).Any(n => Chip(b, n).Contains(p)));
+        }
+
+        // Returns true if the point is on a handle or a columns button
+        bool Grab(Point p)
+        {
+            if (!Editing || group != null) return false;
+            for (int b = 2; b >= 0; b--)
+            {
+                if (!Has(b)) continue;
+                if (Chip(b, 2).Contains(p)) { if (AddClicked != null) BeginInvoke(AddClicked); return true; }
+                if (Chip(b, 1).Contains(p))
+                {
+                    if (b == ClockBlock) Store.ShowClock = !Store.ShowClock;
+                    else if (b == ListBlock) Store.Columns[b] = ListColumns == 1 ? 2 : 1;
+                    else Store.Columns[b] = (Store.Columns[b] + 1) % (Math.Min(12, Fits(Width - (HasList ? ListSize.Width : 0))) + 1);
+                    if (LayoutChanged != null) LayoutChanged();
+                    return true;
+                }
+                if (!Handle(b).Contains(p)) continue;
+                var before = Handle(b);
+                Fix();
+                var r = Block(b);
+                held = b;
+                heldAt = new Point(p.X - before.X + Gap, p.Y - before.Y + Ui.U(2));
+                Invalidate();
+                return true;
+            }
+            return false;
+        }
+
+        void PaintClock(Graphics g)
+        {
+            var r = Block(ClockBlock);
+            r.Inflate(-Gap, -Gap);
+            var color = Store.ShowClock ? Ui.Txt : Ui.Dim;      // hidden: only seen while editing
+            if (!Store.ShowClock) Ui.Box(g, r, 14, Color.FromArgb(120, Ui.Bg), Ui.Dim, 1);
+            else if (Ui.HasBack) Ui.Box(g, r, 14, Color.FromArgb(200, Ui.Bg), Color.FromArgb(0, Ui.Bg), 1);
+            Label(g, Time, new Rectangle(r.X, r.Y + Ui.U(4), r.Width, Ui.U(80)), color, 44f, FontStyle.Bold);
+            Label(g, Date, new Rectangle(r.X, r.Y + Ui.U(82), r.Width, Ui.U(36)), color, 17f, FontStyle.Regular);
+        }
+
+        // A small shortcut: the icon with the name beside it
+        void SmallTile(Graphics g, Shortcut s, Rectangle r, bool hot)
+        {
+            bool opening = IsOpening(s);
+            Ui.Box(g, r, 10, hot ? Ui.Hover : Ui.Card, hot || opening ? Ui.Accent : Ui.Border, hot || opening ? 3 : 1);
+            int m = r.Height - Ui.U(18);
+            if (s.Icon != null) g.DrawImage(s.Icon, new Rectangle(r.X + Ui.U(10), r.Y + Ui.U(9), m, m));
+            SmallText(g, opening ? L.T("Opening…") : s.Name, r, opening ? Ui.Accent : Ui.Txt, Editing && group == null ? r.Right - EditBtn(r).X : Ui.U(8));
+            if (!Editing) return;
+            var e = EditBtn(r); var x = RemoveBtn(r);
+            Ui.Box(g, e, 8, Ui.Bg, Ui.Border, 1);
+            Ui.Box(g, x, 8, Ui.Bg, Ui.Border, 1);
+            float a = e.Width * 0.3f;
+            using (var pen = new Pen(Ui.Txt, Ui.U(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            {
+                // A pencil and a cross
+                using (var thick = new Pen(Ui.Txt, Ui.U(5)) { EndCap = LineCap.Triangle }) g.DrawLine(thick, e.Right - a, e.Y + a, e.X + a, e.Bottom - a);
+                g.DrawLine(pen, x.X + a, x.Y + a, x.Right - a, x.Bottom - a);
+                g.DrawLine(pen, x.Right - a, x.Y + a, x.X + a, x.Bottom - a);
+            }
+        }
+
+        static void SmallText(Graphics g, string text, Rectangle r, Color c, int right)
+        {
+            using (var f = new Font("Segoe UI", new[] { 11f, 13f, 16f }[Store.TileSize]))
+                TextRenderer.DrawText(g, text, f, new Rectangle(r.X + r.Height, r.Y, r.Width - r.Height - right, r.Height), c,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+
+        void ExtraTile(Graphics g, Extra s, Rectangle r, bool hot)
+        {
+            Ui.Box(g, r, 10, hot ? Ui.Hover : Ui.Card, hot ? Ui.Accent : Ui.Border, hot ? 3 : 1);
+            int m = r.Height - Ui.U(18);
+            var sign = new Rectangle(r.X + Ui.U(10), r.Y + Ui.U(9), m, m);
+            if (s.Symbol != "") Btn.Sign(g, sign, s.Symbol != "/s", s.Symbol == "/o");
+            else
+                using (var b = new SolidBrush(Ui.Accent))
+                    g.FillPolygon(b, new[] { new PointF(sign.X + m * 0.25f, sign.Y + m * 0.12f), new PointF(sign.X + m * 0.85f, sign.Y + m * 0.5f), new PointF(sign.X + m * 0.25f, sign.Y + m * 0.88f) });
+            SmallText(g, s.Text, r, Ui.Txt, Ui.U(8));
+        }
 
         // News and groups with more than 8 icons take two slots
         int Span(int i) { return i < Items.Count && (Items[i].IsNews || Items[i].Children.Count > 8) ? Math.Min(2, Columns) : 1; }
 
         // The slot of tile i (X = column, Y = row), and how many rows and columns are used in total
-        Point Slot(int i, out int rows, out int used)
+        Point Slot(int i, int count, out int rows, out int used)
         {
-            int x = 0, y = 0;
+            int x = 0, y = 0, columns = Columns;
             var found = Point.Empty;
             used = 1;
-            for (int n = 0; n < Count; n++)
+            for (int n = 0; n < count; n++)
             {
+                if (IsSmall(n)) continue;
                 int span = Span(n);
-                if (x + span > Columns) { x = 0; y++; }
+                if (x + span > columns) { x = 0; y++; }
                 if (n == i) found = new Point(x, y);
                 x += span;
                 used = Math.Max(used, x);
@@ -1904,18 +2235,34 @@ namespace EasyDesktop
             });
         }
 
+        // Item i, then "Add" while editing or the extra buttons in daily use
         Rectangle Cell(int i)
         {
+            int extra = Editing ? -1 : i - Items.Count;
+            if (IsSmall(i) || extra >= 0) return ListCell(IsSmall(i) ? Enumerable.Range(0, i).Count(IsSmall) : extra, extra >= 0);
             int rows, used;
-            var at = Slot(i, out rows, out used);
-            int left = (Width - used * (W + Gap) + Gap) / 2;
-            // With a picture behind them, the tiles are at the bottom, so faces are not covered
-            int down = Ui.HasBack ? Math.Max(0, Height - Gap - rows * (H + Gap)) : 0;
-            return new Rectangle(left + at.X * (W + Gap), down + Gap + at.Y * (H + Gap), Span(i) * (W + Gap) - Gap, H);
+            var at = Slot(i, Count, out rows, out used);
+            var all = Block(TileBlock);
+            return new Rectangle(all.X + Gap + at.X * (W + Gap), all.Y + Gap + at.Y * (H + Gap), Span(i) * (W + Gap) - Gap, H);
         }
 
-        Rectangle EditBtn(Rectangle r) { return new Rectangle(r.X + Ui.U(10), r.Bottom - Ui.U(50), r.Width / 2 - Ui.U(14), Ui.U(40)); }
-        Rectangle RemoveBtn(Rectangle r) { return new Rectangle(r.X + r.Width / 2 + Ui.U(4), r.Bottom - Ui.U(50), r.Width / 2 - Ui.U(14), Ui.U(40)); }
+        Rectangle ListCell(int n, bool extra)
+        {
+            var all = Block(ListBlock);
+            int c = ListColumns, before = extra ? (SmallCount + c - 1) / c : 0;
+            return new Rectangle(all.X + Gap + n % c * (SmallW + SmallGap), all.Y + Gap + (before + n / c) * (SmallH + SmallGap) + (before > 0 ? SmallH / 2 : 0), SmallW, SmallH);
+        }
+
+        Rectangle EditBtn(Rectangle r)
+        {
+            if (Slim(r)) { int m = Ui.U(34); return new Rectangle(r.Right - 2 * m - Ui.U(12), r.Y + (r.Height - m) / 2, m, m); }
+            return new Rectangle(r.X + Ui.U(10), r.Bottom - Ui.U(50), r.Width / 2 - Ui.U(14), Ui.U(40));
+        }
+        Rectangle RemoveBtn(Rectangle r)
+        {
+            if (Slim(r)) { int m = Ui.U(34); return new Rectangle(r.Right - m - Ui.U(6), r.Y + (r.Height - m) / 2, m, m); }
+            return new Rectangle(r.X + r.Width / 2 + Ui.U(4), r.Bottom - Ui.U(50), r.Width / 2 - Ui.U(14), Ui.U(40));
+        }
 
         // The name of the place in the background. A click opens a page where you can read more.
         Shortcut place;
@@ -1935,7 +2282,8 @@ namespace EasyDesktop
             if (place == null || Editing || group != null || Parent == null) return Rectangle.Empty;
             int w = Math.Min(Ui.U(430), Width - 2 * Gap);
             var r = new Rectangle(Width - w - Ui.U(24), -Top + Ui.U(18), w, Ui.U(104));
-            for (int i = 0; i < Count; i++) if (Cell(i).IntersectsWith(r)) return Rectangle.Empty;
+            for (int i = 0; i < Total; i++) if (Cell(i).IntersectsWith(r)) return Rectangle.Empty;
+            if (Has(ClockBlock) && Block(ClockBlock).IntersectsWith(r)) return Rectangle.Empty;
             return r;
         }
 
@@ -1963,7 +2311,7 @@ namespace EasyDesktop
         int NewsRows { get { return Math.Max(1, (Parent.ClientSize.Height - Ui.U(60 + 76 + 24)) / NewsH); } }
 
         // A group is shown with four in each row. The tiles are made lower if they would not fit otherwise.
-        int GroupCols { get { return Math.Max(1, Math.Min(group.Children.Count, Math.Min(4, Columns))); } }
+        int GroupCols { get { return Math.Max(1, Math.Min(group.Children.Count, Math.Min(4, Fits(Width)))); } }
         int GroupRows { get { return Math.Max(1, (group.Children.Count + GroupCols - 1) / GroupCols); } }
         int GroupH { get { return Math.Max(Ui.U(110), Math.Min(H, (Parent.ClientSize.Height - Ui.U(60 + 72)) / GroupRows - Gap)); } }
 
@@ -2009,7 +2357,7 @@ namespace EasyDesktop
                 for (int i = 0; i < n; i++) if (GroupCell(i).Contains(p)) return i;
                 return CloseBtn().Contains(p) ? n : -1;
             }
-            for (int i = 0; i < Count; i++) if (Cell(i).Contains(p)) return i;
+            for (int i = 0; i < Total; i++) if (Cell(i).Contains(p)) return i;
             return -1;
         }
 
@@ -2019,10 +2367,12 @@ namespace EasyDesktop
             Ui.PaintBack(g, this);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            if (Has(ClockBlock)) PaintClock(g);
+            for (int i = 0; i < Extras.Count; i++) ExtraTile(g, Extras[i], ListCell(i, true), !Editing && group == null && over == Items.Count + i);
             for (int i = 0; i < Items.Count; i++)
                 if (!(dragging && i == grabbed)) Tile(g, Items[i], Cell(i), group == null && i == over);
 
-            if (Editing)
+            if (Editing && !Exact)
             {
                 var r = Cell(Items.Count);
                 Ui.Box(g, r, 18, Ui.Bg, over == Items.Count ? Ui.Accent : Ui.Dim, 2);
@@ -2042,6 +2392,7 @@ namespace EasyDesktop
             if (!Editing && Items.Count == 0)
                 Label(g, L.T("Press Ctrl+Shift+T to add shortcuts"), ClientRectangle, Ui.Dim, 16f, FontStyle.Regular);
             PaintPlace(g);
+            if (Editing) PaintHandles(g);
             if (group != null) PaintGroup(g);
         }
 
@@ -2129,6 +2480,7 @@ namespace EasyDesktop
         void Tile(Graphics g, Shortcut s, Rectangle r, bool hot)
         {
             if (s.IsNews) { NewsTile(g, s, r, hot); return; }
+            if (Slim(r)) { SmallTile(g, s, r, hot); return; }
             bool opening = IsOpening(s);
             Ui.Box(g, r, 18, hot ? Ui.Hover : Ui.Card, hot || opening ? Ui.Accent : Ui.Border, hot || opening ? 3 : 1);
             int area = r.Height - (Editing ? Ui.U(50) : 0), text = Ui.U(new[] { 58, 66, 76 }[Store.TileSize]);
@@ -2175,13 +2527,14 @@ namespace EasyDesktop
         {
             base.OnMouseMove(e);
             mouse = e.Location;
+            if (held >= 0) { MoveBlock(e.Location); return; }
             if (grabbed >= 0 && !dragging && Math.Abs(e.X - down.X) + Math.Abs(e.Y - down.Y) > Ui.U(10)) dragging = true;
-            int hit = Hit(e.Location);
+            int hit = OnChip(e.Location) ? -1 : Hit(e.Location);
             bool on = PlaceBox().Contains(e.Location);
             if (on != overPlace) { overPlace = on; Cursor = on ? Cursors.Hand : Cursors.Default; Invalidate(); }
             if (dragging)
             {
-                if (hit >= 0 && hit < Items.Count && hit != grabbed)
+                if (hit >= 0 && hit < Items.Count && hit != grabbed && IsSmall(hit) == IsSmall(grabbed))
                 {
                     var s = Items[grabbed];
                     Items.RemoveAt(grabbed);
@@ -2211,6 +2564,7 @@ namespace EasyDesktop
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left) return;
             down = e.Location;
+            if (Grab(e.Location)) { handled = true; return; }
             int hit = Hit(e.Location);
             if (Editing && hit >= 0 && hit < Items.Count) grabbed = hit;
             if (group != null) pressedOutside = hit < 0;
@@ -2220,7 +2574,9 @@ namespace EasyDesktop
         {
             base.OnMouseUp(e);
             if (e.Button != MouseButtons.Left) return;
-            bool moved = dragging;
+            bool moved = dragging || handled;
+            handled = false;
+            held = lineX = lineY = -1;
             dragging = false;
             grabbed = -1;
             Invalidate();
@@ -2243,6 +2599,7 @@ namespace EasyDesktop
             }
             if (PlaceBox().Contains(at) && PlaceBox().Contains(down)) { Launch(place); return; }
             if (hit < 0 || hit != Hit(down)) return;
+            if (!Editing && hit >= Items.Count) { Extras[hit - Items.Count].Run(); return; }
             if (hit == Items.Count) { if (AddClicked != null) AddClicked(); return; }
             var s = Items[hit];
             if (Editing)
@@ -2262,7 +2619,7 @@ namespace EasyDesktop
         {
             bool arrow = key == Keys.Left || key == Keys.Right || key == Keys.Up || key == Keys.Down;
             if (Editing || (!arrow && key != Keys.Enter)) return false;
-            int n = group != null ? Shown.Count + 1 : Items.Count;      // in a group, Back comes last
+            int n = group != null ? Shown.Count + 1 : Total;      // in a group, Back comes last
             if (n == 0) return false;
             if (over >= n) over = -1;
             if (key == Keys.Enter)
@@ -2274,6 +2631,7 @@ namespace EasyDesktop
                 return true;
             }
             if (over < 0) over = 0;
+            else if (group == null && HasList) over = Nearest(key, n);      // the list and the tiles lie side by side
             else if (key == Keys.Left) over = (over + n - 1) % n;
             else if (key == Keys.Right) over = (over + 1) % n;
             else
@@ -2300,6 +2658,26 @@ namespace EasyDesktop
             }
             Invalidate();
             return true;
+        }
+
+        // The nearest one in the direction of the arrow, or the same one if there is none
+        int Nearest(Keys key, int n)
+        {
+            var from = Cell(over);
+            int best = over, least = int.MaxValue;
+            for (int i = 0; i < n; i++)
+            {
+                var r = Cell(i);
+                int dx = r.X + r.Width / 2 - from.X - from.Width / 2, dy = r.Y + r.Height / 2 - from.Y - from.Height / 2;
+                bool side = key == Keys.Left || key == Keys.Right;
+                int ahead = side ? dx : dy;
+                if (key == Keys.Left || key == Keys.Up) ahead = -ahead;
+                // Something that lies beside it does not count as above or below
+                int apart = side ? Math.Max(r.Y - from.Bottom, from.Y - r.Bottom) : Math.Max(r.X - from.Right, from.X - r.Right);
+                int far = ahead + Math.Abs(side ? dy : dx) + 4 * Math.Max(0, apart);
+                if (i != over && ahead > 0 && !(apart >= 0 && !side) && far < least) { least = far; best = i; }
+            }
+            return best;
         }
 
         // An add-on opens the tile itself: "Opening..." is shown until it says that it is done
@@ -2344,7 +2722,7 @@ namespace EasyDesktop
         readonly FlowLayoutPanel tools;
         readonly Label clock, date, hint;
         bool updateReady;       // Windows has an update ready
-        readonly Btn overBtn, nextBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn, addonBtn;
+        readonly Btn overBtn, nextBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn, addonBtn, barBtn, tidyBtn;
         readonly Timer timer = new Timer { Interval = 1000 }, checkTimer = new Timer { Interval = 5000 }, newsTimer = new Timer { Interval = 10 * 60 * 1000 };
         bool allowClose;
         Image picture;
@@ -2391,8 +2769,10 @@ namespace EasyDesktop
             closeBtn = new Btn(L.T("Close program"), (s, e) => Quit()).NoFocus();
             langBtn = new Btn("", (s, e) => PickLanguage()).NoFocus();
             addonBtn = new Btn(L.T("Add-ons"), (s, e) => PickAddon()).NoFocus();
+            barBtn = new Btn("", (s, e) => { Store.TopBar = !Store.TopBar; ShowAll(); }).NoFocus();
+            tidyBtn = new Btn("", (s, e) => { Array.Clear(Store.Place, 0, Store.Place.Length); Array.Clear(Store.Columns, 0, Store.Columns.Length); ShowAll(); }).NoFocus();
             tools = new BackFlow { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Ui.U(24), Ui.U(4), Ui.U(16), 0), Visible = false };
-            tools.Controls.AddRange(new Control[] { sizeBtn, lookBtn, picBtn, langBtn, fullBtn, autoBtn, pinBtn, copyBtn, addonBtn, updateBtn, closeBtn });
+            tools.Controls.AddRange(new Control[] { sizeBtn, lookBtn, picBtn, langBtn, fullBtn, barBtn, tidyBtn, autoBtn, pinBtn, copyBtn, addonBtn, updateBtn, closeBtn });
             tools.Controls.Add(hint = new Label
             {
                 BackColor = Color.Transparent, AutoSize = true, Font = new Font("Segoe UI", 11f), Margin = new Padding(Ui.U(6), Ui.U(12), 0, 0),
@@ -2402,6 +2782,7 @@ namespace EasyDesktop
             board.AddClicked += ShowAdd;
             board.EditClicked += Edit;
             board.RemoveClicked += Remove;
+            board.LayoutChanged += () => { tidyBtn.Visible = Laid; FitBoard(); };
             scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
             scroll.Controls.Add(board);
             scroll.Resize += (s, e) => FitBoard();
@@ -2479,16 +2860,32 @@ namespace EasyDesktop
             }
             d = char.ToUpper(d[0]) + d.Substring(1);
             if (date.Text != d) date.Text = d;
+            if (board.Time != t || board.Date != d) { board.Time = t; board.Date = d; board.Invalidate(); }
             if (Collage.Page != pictureStep) { pictureStep = Collage.Page; UsePicture(); }
         }
 
         void ShowOff() { offBtn.Text = L.T(updateReady ? "Update and turn off the computer" : "Turn off the computer"); }
 
+        static bool Laid { get { return Store.Moved || Store.Columns.Any(c => c > 0); } }
+
+        // Without the top bar, its buttons are in the list and the clock is a block
+        void FillExtras(bool next)
+        {
+            board.Extras.Clear();
+            if (Store.TopBar) return;
+            if (next) board.Extras.Add(new Board.Extra { Text = nextBtn.Text, Symbol = "", Run = () => { Collage.Next(); Tick(); } });
+            board.Extras.Add(new Board.Extra { Text = L.T("Start over"), Symbol = "/o", Run = StartOver });
+            board.Extras.Add(new Board.Extra { Text = offBtn.Text, Symbol = "/s", Run = TurnOff });
+        }
+
         void PlaceButtons()
         {
             int x = top.Width - Ui.U(24);
             string folder = Store.PictureFolder;
-            nextBtn.Visible = folder == Spotlight.Choice ? Spotlight.Now(0) != null : folder != "" && folder != noPictures && Directory.Exists(folder);
+            bool next = folder == Spotlight.Choice ? Spotlight.Now(0) != null : folder != "" && folder != noPictures && Directory.Exists(folder);
+            nextBtn.Visible = next;
+            FillExtras(next);
+            board.Invalidate();
             foreach (var b in board.Editing ? new[] { doneBtn, overBtn, helpBtn, nextBtn } : new[] { offBtn, overBtn, nextBtn })
             {
                 x -= b.Width;
@@ -2510,6 +2907,8 @@ namespace EasyDesktop
             board.Location = new Point(0, scroll.AutoScrollPosition.Y);
             // Make room for the scroll bar in advance, so a horizontal one does not appear too
             board.Width = scroll.Width;
+            // With a layout of its own, the board is as high as in daily use, so everything can be placed exactly
+            board.Stage = Store.Moved || !Store.TopBar ? ClientSize.Height - (Store.TopBar ? top.Height : 0) : scroll.Height;
             if (board.NeededHeight > scroll.Height) board.Width = scroll.Width - SystemInformation.VerticalScrollBarWidth;
             board.Height = Math.Max(board.NeededHeight, scroll.Height);
             board.Invalidate();
@@ -2533,6 +2932,10 @@ namespace EasyDesktop
             closeBtn.Text = L.T("Close program");
             langBtn.Text = L.T("Language: {0}", L.Name);
             hint.Text = L.T("Drag a tile to move it. Ctrl+Shift+T opens this view again.") + "  Version " + Program.Version + Addons.Names;
+            barBtn.Text = L.T(Store.TopBar ? "Top bar: Yes" : "Top bar: No");
+            tidyBtn.Text = L.T("Standard layout");
+            tidyBtn.Visible = Laid;
+            top.Visible = Store.TopBar || board.Editing;
             Tick();
             PlaceButtons();
             sizeBtn.Text = L.T(new[] { "Size: Small", "Size: Medium", "Size: Large" }[Store.TileSize]);
@@ -2591,10 +2994,10 @@ namespace EasyDesktop
             if (!IsHandleCreated || WindowState == FormWindowState.Minimized) return true;
             var size = ClientSize;
             int bottom = board.RowHeight;
-            string key = "mappe|" + folder + "|" + Collage.Page + "|" + size + "|" + bottom;
+            string key = "mappe|" + folder + "|" + Collage.Page + "|" + size + "|" + bottom + "|" + Store.TopBar;
             if (key == pictureFile) return true;
             pictureFile = key;
-            Collage.Make(folder, Collage.Page, size, top.Height, bottom, this, img =>
+            Collage.Make(folder, Collage.Page, size, Store.TopBar ? top.Height : 0, bottom, this, img =>
             {
                 if (pictureFile != key) { if (img != null) img.Dispose(); return; }     // something else was chosen in the meantime
                 if (img == null)
@@ -2789,7 +3192,7 @@ namespace EasyDesktop
         void PickCopy()
         {
             using (var d = new CopyDialog())
-                if (d.ShowDialog(this) == DialogResult.OK) { board.Reset(d.Result); board.FetchNews(); ShowAll(); }
+                if (d.ShowDialog(this) == DialogResult.OK) { board.Reset(Store.Looks(d.Result)); board.FetchNews(); ShowAll(); }
         }
 
         void TurnOff()
@@ -3299,7 +3702,12 @@ namespace EasyDesktop
         readonly TextBox name, url;
         string icon;
 
-        public EditDialog(Shortcut s) : base(s.Name == "" ? s.IsNews ? L.T("News or sport") : L.T("Add website") : L.T("Edit shortcut"), 640, s.Kind == "web" || s.IsNews ? 250 : 170)
+        readonly RadioButton[] looks = new RadioButton[3];
+
+        static int High(Shortcut s, bool look) { return (s.Kind == "web" || s.IsNews ? 250 : 170) + (look && !s.IsNews ? 134 : 0); }
+
+        // look: it is a tile on the front page, so its look can be chosen
+        public EditDialog(Shortcut s, bool look = true) : base(s.Name == "" ? s.IsNews ? L.T("News or sport") : L.T("Add website") : L.T("Edit shortcut"), 640, High(s, look))
         {
             item = s;
             Txt(L.T("Name"), 14);
@@ -3314,6 +3722,19 @@ namespace EasyDesktop
             if (s.IsNews) return;
             var pick = new Btn(L.T("Choose icon"), null);
             var normal = new Btn(L.T("Default icon"), null);
+            if (look)
+            {
+                int y = s.Kind == "web" ? 172 : 92;
+                Txt(L.T("Show as"), y);
+                var texts = new[] { L.T("Tile with an icon"), L.T("Tile filled by a picture, for example of a game"), L.T("Small shortcut in a list") };
+                for (int i = 0; i < 3; i++)
+                {
+                    looks[i] = new RadioButton { Text = texts[i], Checked = s.Look == i, AutoSize = true, Location = new Point(Ui.U(150), Ui.U(y - 2 + i * 34)) };
+                    Controls.Add(looks[i]);
+                }
+                looks[1].CheckedChanged += (o, e) => { if (icon == null || icon == "") pick.Text = L.T(looks[1].Checked ? "Choose picture" : "Choose icon"); };
+                if (looks[1].Checked) pick.Text = L.T("Choose picture");
+            }
             pick.Click += (o, e) =>
             {
                 using (var f = new OpenFileDialog { Title = L.T("Choose an icon"), Filter = L.T("Icons and pictures") + "|*.png;*.ico;*.jpg;*.jpeg" })
@@ -3352,6 +3773,7 @@ namespace EasyDesktop
             // The icon belongs to the name, so it follows when the tile is renamed
             if (icon == null && item.Name != "" && n != item.Name) icon = OwnIcon.Find(item.Name);
             item.NewIcon = icon;
+            for (int i = 0; i < 3; i++) if (looks[i] != null && looks[i].Checked) item.Look = i;
             item.Name = n;
             item.Target = target;
             DialogResult = DialogResult.OK;
@@ -3386,7 +3808,7 @@ namespace EasyDesktop
             {
                 if (list.CheckedIndices.Count >= Shortcut.MaxChildren) { MessageBox.Show(this, L.T("There is no room for more."), "EasyDesktop"); return; }
                 var n = new Shortcut("web", "", "");
-                using (var d = new EditDialog(n))
+                using (var d = new EditDialog(n, false))
                     if (d.ShowDialog(this) == DialogResult.OK) { all.Add(n); list.Items.Add(n.Name, true); }
             });
             add.Location = new Point(Ui.U(20), ClientSize.Height - add.Height - Ui.U(16));

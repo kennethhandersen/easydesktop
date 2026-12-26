@@ -15,6 +15,7 @@ A calm full-screen start page for Windows 11 with a few big shortcuts. You decid
 - **Websites open without tabs, address bar or bookmarks bar**, in Edge or Chrome
 - **Start over** closes the pages it opened and brings back what was last saved
 - **Automatic copies** of your shortcuts (the 30 newest)
+- **Your own layout:** move the blocks around, show a shortcut as a big picture or a small button, and let the background fill the whole screen
 - **Favourites** collected in one tile, up to 16
 - **News and sport:** a wide tile with the three newest headlines from any site with RSS. A click shows more headlines in large type
 - **Your own background pictures**, changing on the hour
@@ -30,6 +31,17 @@ A calm full-screen start page for Windows 11 with a few big shortcuts. You decid
 3. Start `EasyDesktop.exe`. The first time, it opens in the editing view. Set up the tiles and choose **Save and lock**.
 
 The program is not signed yet, so Windows may warn about it, and Smart App Control may stop it.
+
+## Your own layout
+
+![A layout with small shortcuts and picture tiles](images/layout.png)
+
+Everything is set in the editing view (Ctrl+Shift+T) and saved with **Save and lock**.
+
+- **Edit → Show as:** Choose for each shortcut if it is a tile with an icon, a tile filled by a picture (**Choose picture**), or a small shortcut in a list.
+- **Move:** Drag the button on a block to place it. It falls into place near the edges, the middle and the other blocks. **Columns** next to it decides how many there are in each row.
+- **Top bar: No** lets the background fill the screen. The clock becomes a block that can be moved or hidden, and **Start over** and **Turn off the computer** move to the list.
+- **Standard layout** puts everything back.
 
 ## Keys
 

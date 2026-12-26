@@ -33,6 +33,12 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 
 `%AppData%\EasyDesktop`: `genveje.txt` (type, name, target separated by tabs; a fourth field means that the line belongs to the group above it), `indstillinger.txt` (settings), `pin.txt`, and the folders `Kopier` (copies), `Baggrunde` (backgrounds), `Ikoner` (icons), `Genveje` (shortcut files), `Logoer` (logos) and `Steder` (Windows spotlight pictures; Microsoft's service is not documented and may change). The names and the words inside the files are Danish because existing installations and backups use them, so **do not rename them**. New versions must be able to read old files. A backup is a zip with the same files and folders (without `pin.txt`, `Kopier` and `Logoer`).
 
+## Layout
+
+- Three blocks on the board: tiles, the list of small shortcuts, and the clock (only without the top bar). The places are in `Store.Place`, from 0 to 1, so they fit any screen; null means that the program finds the place.
+- The layout is only in `indstillinger.txt` (`topbar`, `clock`, `place.*`, `columns.*`, `tile.small`, `tile.picture`), never in `genveje.txt`, so older versions can still read the shortcuts. The look belongs to the name of the tile.
+- Without these lines, daily use must look exactly as before.
+
 ## Shared folder (`--folder`)
 
 - `Store.Dir` is then the shared folder, with the same files as above. `Store.Local` is always `%AppData%\EasyDesktop` and holds what belongs to the PC (logos, places, `Shared copy`).

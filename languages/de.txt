@@ -140,3 +140,16 @@ Remove "{0}"?\n\nThe program closes and opens again. Your shortcuts stay as they
 The file is not an add-on for EasyDesktop. => Die Datei ist keine Erweiterung für EasyDesktop.
 Add "{0}"?\n\nAn add-on is a program and can do everything you can do on the PC. Say yes only if you trust the one who made it.\n\nThe program closes and opens again. => "{0}" hinzufügen?\n\nEine Erweiterung ist ein Programm und kann alles, was du am PC kannst. Sag nur ja, wenn du dem Hersteller vertraust.\n\nDas Programm schließt und öffnet sich wieder.
 The add-on comes with its own shortcuts and background. Use them instead of yours?\n\nTake a backup first if you want to keep your own background. => Die Erweiterung bringt eigene Verknüpfungen und einen Hintergrund mit. Statt deiner verwenden?\n\nMach zuerst eine Sicherung, wenn du deinen Hintergrund behalten möchtest.
+Move => Verschieben
+Columns: Auto => Spalten: Auto
+Columns: {0} => Spalten: {0}
+Top bar: Yes => Obere Leiste: Ja
+Top bar: No => Obere Leiste: Nein
+Standard layout => Standardanordnung
+Show as => Anzeigen als
+Tile with an icon => Kachel mit Symbol
+Tile filled by a picture, for example of a game => Kachel mit Bild, zum Beispiel ein Spiel
+Small shortcut in a list => Kleine Verknüpfung in einer Liste
+Choose picture => Bild auswählen
+Show: Yes => Anzeigen: Ja
+Show: No => Anzeigen: Nein

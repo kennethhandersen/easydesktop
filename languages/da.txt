@@ -140,3 +140,16 @@ Remove "{0}"?\n\nThe program closes and opens again. Your shortcuts stay as they
 The file is not an add-on for EasyDesktop. => Filen er ikke en tilføjelse til EasyDesktop.
 Add "{0}"?\n\nAn add-on is a program and can do everything you can do on the PC. Say yes only if you trust the one who made it.\n\nThe program closes and opens again. => Tilføj "{0}"?\n\nEn tilføjelse er et program og kan alt det, du selv kan på pc'en. Sig kun ja, hvis du stoler på den, der har lavet den.\n\nProgrammet lukker og åbner igen.
 The add-on comes with its own shortcuts and background. Use them instead of yours?\n\nTake a backup first if you want to keep your own background. => Tilføjelsen har sine egne genveje og baggrund med. Vil du bruge dem i stedet for dine?\n\nTag en backup først, hvis du vil beholde din egen baggrund.
+Move => Flyt
+Columns: Auto => Kolonner: Auto
+Columns: {0} => Kolonner: {0}
+Top bar: Yes => Topbjælke: Ja
+Top bar: No => Topbjælke: Nej
+Standard layout => Standardplacering
+Show as => Vis som
+Tile with an icon => Felt med ikon
+Tile filled by a picture, for example of a game => Billedblok, for eksempel et spil
+Small shortcut in a list => Lille genvej i en liste
+Choose picture => Vælg billede
+Show: Yes => Vis: Ja
+Show: No => Vis: Nej
