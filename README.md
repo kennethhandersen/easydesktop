@@ -28,7 +28,7 @@ A calm full-screen start page for Windows 11 with a few big shortcuts. You decid
 
 1. Download the ZIP file from the [newest release](https://github.com/kennethhandersen/easydesktop/releases/latest). Right-click it, choose **Properties**, and tick **Unblock** if it is shown.
 2. Unpack it to a permanent folder, for example `C:\EasyDesktop`. Keep the `languages` folder next to the program.
-3. Start `EasyDesktop.exe`. The first time, it opens in the editing view. Set up the tiles and choose **Save and lock**.
+3. Start `EasyDesktop.exe`. The first time, it puts a shortcut on the desktop and opens in the editing view. Set up the tiles and choose **Save and lock**.
 
 The program is not signed yet, so Windows may warn about it, and Smart App Control may stop it.
 

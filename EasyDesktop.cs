@@ -36,14 +36,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.20.0.0")]
-[assembly: AssemblyFileVersion("1.20.0.0")]
+[assembly: AssemblyVersion("1.20.1.0")]
+[assembly: AssemblyFileVersion("1.20.1.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.20.0";
+        public const string Version = "1.20.1";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -362,6 +362,8 @@ namespace EasyDesktop
         {
             string path = Find();
             if (path == null) throw new FileNotFoundException(L.T("Outlook is not installed."));
+            // It is slow to start, so a second click must not open it once more
+            if (Front.Raise(path == NewPath ? "olk" : "OUTLOOK")) return;
             if (path == NewPath) Process.Start("explorer.exe", "\"" + path + "\"");
             else Process.Start(new ProcessStartInfo(path, "/recycle") { UseShellExecute = true });    // use the window that is already open
         }
@@ -1492,6 +1494,26 @@ namespace EasyDesktop
             finally { Directory.Delete(temp, true); }
         }
 
+        // The first time the program runs. If the user deletes the shortcut later, it does not come back.
+        public static void DesktopShortcut()
+        {
+            try
+            {
+                string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "EasyDesktop.lnk");
+                // Started directly from the zip file, the program lies in a temporary folder that disappears
+                if (File.Exists(file) || Application.StartupPath.StartsWith(Path.GetTempPath().TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
+                var type = Type.GetTypeFromProgID("WScript.Shell");
+                object shell = Activator.CreateInstance(type);
+                object link = type.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { file });
+                Action<string, string> set = (name, value) => link.GetType().InvokeMember(name, System.Reflection.BindingFlags.SetProperty, null, link, new object[] { value });
+                set("TargetPath", Application.ExecutablePath);
+                set("Arguments", StartOptions.Trim());
+                set("WorkingDirectory", Application.StartupPath);
+                link.GetType().InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, link, null);
+            }
+            catch { }       // the program works without it
+        }
+
         public static bool AutoStart
         {
             get
@@ -1638,18 +1660,51 @@ namespace EasyDesktop
         [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr h);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int value, int size);
 
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+        [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
+
         static Timer timer;
         static DateTime until;
         static HashSet<IntPtr> known;
+        static readonly List<IntPtr> waiting = new List<IntPtr>();      // new windows that have not been in front yet
+        static IntPtr last;
+        static int tries;       // Windows blinks on the taskbar when it says no, so it is not asked again and again
+        public static DateTime Appeared;        // when something last came in front of EasyDesktop
+
+        // Brings the window of a program forward. Also true if the program is just starting and has no window yet.
+        public static bool Raise(string program)
+        {
+            try
+            {
+                var starting = false;
+                var ids = new HashSet<int>();
+                foreach (var p in Process.GetProcessesByName(program))
+                    using (p)
+                    {
+                        ids.Add(p.Id);
+                        try { starting |= (DateTime.Now - p.StartTime).TotalSeconds < 30; } catch { }
+                    }
+                if (ids.Count == 0) return false;
+                var found = Windows(true).FirstOrDefault(h => { int id; GetWindowThreadProcessId(h, out id); return ids.Contains(id); });
+                if (found == IntPtr.Zero) return starting;
+                if (IsIconic(found)) ShowWindow(found, 9);
+                SetForegroundWindow(found);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        // The user has clicked in EasyDesktop, so nothing more may come in front by itself
+        public static void Forget() { waiting.Clear(); }
 
         // Ordinary windows: visible, with a title, and not tool windows or hidden apps
-        static HashSet<IntPtr> Windows()
+        static HashSet<IntPtr> Windows(bool minimised = false)
         {
             var found = new HashSet<IntPtr>();
             EnumWindows((h, l) =>
             {
                 int hidden;
-                if (IsWindowVisible(h) && !IsIconic(h) && GetWindow(h, 4) == IntPtr.Zero && GetWindowTextLength(h) > 0 && (GetWindowLong(h, -20) & 0x08000080) == 0
+                if (IsWindowVisible(h) && (minimised || !IsIconic(h)) && GetWindow(h, 4) == IntPtr.Zero && GetWindowTextLength(h) > 0 && (GetWindowLong(h, -20) & 0x08000080) == 0
                     && (DwmGetWindowAttribute(h, 14, out hidden, 4) != 0 || hidden == 0)) found.Add(h);
                 return true;
             }, IntPtr.Zero);
@@ -1664,6 +1719,7 @@ namespace EasyDesktop
             {
                 AllowSetForegroundWindow(-1);
                 known = Windows();
+                waiting.Clear();
                 until = DateTime.UtcNow.AddMinutes(3);
                 if (timer == null)
                 {
@@ -1674,9 +1730,18 @@ namespace EasyDesktop
                         try
                         {
                             var now = Windows();
-                            var fresh = now.FirstOrDefault(h => !known.Contains(h));
+                            var fresh = now.Where(h => !known.Contains(h)).ToList();
+                            if (fresh.Count > 0) tries = 0;
+                            waiting.AddRange(fresh);
                             known = now;
-                            if (fresh != IntPtr.Zero && form.IsHandleCreated && GetForegroundWindow() == form.Handle) SetForegroundWindow(fresh);
+                            // A program can show a small start window first. When that closes, EasyDesktop may get in front of the real one.
+                            // So a window is waited for until it has been in front for a moment.
+                            var front = GetForegroundWindow();
+                            waiting.RemoveAll(h => !now.Contains(h) || (h == front && h == last));
+                            last = front;
+                            if (!form.IsHandleCreated) return;
+                            if (front != form.Handle && front != IntPtr.Zero) Appeared = DateTime.UtcNow;
+                            else if (waiting.Count > 0 && ++tries <= 4) SetForegroundWindow(waiting[waiting.Count - 1]);
                         }
                         catch { timer.Stop(); }
                     };
@@ -2023,7 +2088,12 @@ namespace EasyDesktop
             };
         }
 
-        static bool IsOpening(Shortcut s) { return (DateTime.UtcNow - s.Opened).TotalSeconds < 2.5; }
+        // Until something has come in front. Programs can be slow, so they get longer than websites.
+        static bool IsOpening(Shortcut s)
+        {
+            double seconds = (DateTime.UtcNow - s.Opened).TotalSeconds;
+            return seconds < 2.5 || (seconds < (s.Kind == "mail" ? 20 : s.Kind == "app" || s.Kind == "file" ? 10 : 0) && Front.Appeared < s.Opened);
+        }
 
         // Tiles filled by a picture are wider, and then all tiles are
         bool Wide { get { return Items.Any(IsPicture); } }
@@ -2847,6 +2917,7 @@ namespace EasyDesktop
         {
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left) return;
+            Front.Forget();
             down = e.Location;
             if (Grab(e.Location)) { handled = true; return; }
             int hit = Hit(e.Location);
@@ -2999,7 +3070,7 @@ namespace EasyDesktop
         {
             s.Opened = on ? DateTime.UtcNow.AddMinutes(2) : DateTime.UtcNow;
             feedback.Start();
-            if (on) Front.Follow(FindForm());
+            if (on) Front.Follow(FindForm()); else Front.Appeared = DateTime.UtcNow.AddMilliseconds(1);
             Invalidate();
         }
 
@@ -3051,6 +3122,7 @@ namespace EasyDesktop
         public MainForm()
         {
             bool isNew = Store.IsNew;
+            if (isNew) Store.DesktopShortcut();
             board = new Board(Store.Load());
             Ui.Use(Store.Dark);
             Text = "EasyDesktop";
