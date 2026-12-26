@@ -1,5 +1,5 @@
 ﻿// EasyDesktop - big, clear shortcuts for Windows.
-// Build it by double-clicking "Build.bat".
+// Built by GitHub Actions (.github/workflows/build.yml); the finished program is under Releases.
 //
 // The tiles are locked in daily use, so they cannot be moved or deleted by accident.
 //   Ctrl+Shift+T  opens the editing view
@@ -28,14 +28,14 @@ using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
 [assembly: AssemblyProduct("EasyDesktop")]
-[assembly: AssemblyVersion("1.13.0.0")]
-[assembly: AssemblyFileVersion("1.13.0.0")]
+[assembly: AssemblyVersion("1.14.0.0")]
+[assembly: AssemblyFileVersion("1.14.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.13.0";
+        public const string Version = "1.14.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -43,13 +43,17 @@ namespace EasyDesktop
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
 
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
             try { SetProcessDPIAware(); } catch { }
             bool first;
             using (var mutex = new Mutex(true, "EasyDesktop.EtVindue", out first))
             {
+                // Just updated: wait for the old version to close
+                if (!first && args.Contains(Updates.Restarted))
+                    try { first = mutex.WaitOne(15000); } catch (AbandonedMutexException) { first = true; }
                 if (!first) { ShowRunning(); return; }
+                Updates.CleanUp();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new MainForm());
@@ -827,10 +831,12 @@ namespace EasyDesktop
     }
 
     // Looks for a new version in the repo. The version is read directly from the source file on main,
-    // so it always matches what Update.bat downloads. Offline, nothing happens.
+    // and the finished program is downloaded from Releases, so everyone runs the same file. Offline, nothing happens.
     static class Updates
     {
         const string Source = "https://raw.githubusercontent.com/kennethhandersen/easydesktop/main/EasyDesktop.cs";
+        const string Download = "https://github.com/kennethhandersen/easydesktop/releases/download/v{0}/EasyDesktop-{0}.zip";
+        public const string Restarted = "/updated";
         static Version latest;
 
         // The new version, or null if there is none
@@ -843,17 +849,84 @@ namespace EasyDesktop
             {
                 try
                 {
-                    ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;     // TLS 1.2
-                    string code;
-                    using (var c = new SiteIcon.Client()) code = c.DownloadString(Source);
-                    var m = Regex.Match(code, "const string Version = \"([0-9.]+)\"");
-                    if (!m.Success) return;
-                    latest = new Version(m.Groups[1].Value);
-                    ui.BeginInvoke((MethodInvoker)delegate { done(); });
+                    if (Look()) ui.BeginInvoke((MethodInvoker)delegate { done(); });
                 }
                 catch { }
             });
         }
+
+        static bool Look()
+        {
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;     // TLS 1.2
+            string code;
+            using (var c = new SiteIcon.Client()) code = c.DownloadString(Source);
+            var m = Regex.Match(code, "const string Version = \"([0-9.]+)\"");
+            if (m.Success) latest = new Version(m.Groups[1].Value);
+            return m.Success;
+        }
+
+        // Downloads and starts the new version in the background. done gets null when the new version is
+        // running and this one must close; otherwise a message, and nothing has been changed.
+        public static void Install(Control ui, Action<string> done)
+        {
+            ThreadPool.QueueUserWorkItem(x =>
+            {
+                string message = null, work = Path.Combine(Path.GetTempPath(), "EasyDesktop-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    Look();
+                    if (Newer == null) message = L.T("You already have the newest version.");
+                    else { Unpack(Newer, work); Replace(work); }
+                }
+                catch (Exception ex) { message = L.T("The new version could not be installed. The one you have stays as it is.\n\n") + ex.Message; }
+                try { if (Directory.Exists(work)) Directory.Delete(work, true); } catch { }
+                try { ui.BeginInvoke((MethodInvoker)delegate { done(message); }); } catch { }
+            });
+        }
+
+        static void Unpack(string version, string work)
+        {
+            Directory.CreateDirectory(Path.Combine(work, "languages"));
+            string zip = Path.Combine(work, "new.zip"), exe = Path.Combine(work, "EasyDesktop.exe");
+            using (var c = new WebClient()) c.DownloadFile(string.Format(Download, version), zip);
+            using (var file = File.OpenRead(zip))
+            using (var z = new ZipArchive(file, ZipArchiveMode.Read))
+                foreach (var e in z.Entries)
+                {
+                    // Only the files that belong to the program
+                    var m = Regex.Match(e.FullName.Replace('\\', '/'), @"^EasyDesktop/(EasyDesktop\.exe|README\.md|LICENSE|languages/[a-z-]+\.txt)$");
+                    if (m.Success) using (var from = e.Open()) using (var to = File.Create(Path.Combine(work, m.Groups[1].Value))) from.CopyTo(to);
+                }
+            File.Delete(zip);
+            if (!File.Exists(exe) || FileVersionInfo.GetVersionInfo(exe).FileVersion != version + ".0") throw new InvalidDataException("EasyDesktop.exe");
+        }
+
+        // A running program can be renamed but not overwritten. If Windows will not start the new one, the old one is put back.
+        static void Replace(string work)
+        {
+            string exe = Application.ExecutablePath, old = exe + ".old";
+            File.Delete(old);
+            File.Move(exe, old);
+            try
+            {
+                File.Copy(Path.Combine(work, "EasyDesktop.exe"), exe);
+                Process.Start(new ProcessStartInfo(exe, Restarted) { UseShellExecute = false, WorkingDirectory = Application.StartupPath });
+            }
+            catch { File.Delete(exe); File.Move(old, exe); throw; }
+
+            // The new version waits for this one to close before it reads its texts
+            foreach (string f in Directory.GetFiles(work, "*", SearchOption.AllDirectories))
+                try
+                {
+                    string to = Path.Combine(Application.StartupPath, f.Substring(work.Length + 1));
+                    if (f.EndsWith(".exe")) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(to));
+                    File.Copy(f, to, true);
+                }
+                catch { }
+        }
+
+        public static void CleanUp() { try { File.Delete(Application.ExecutablePath + ".old"); } catch { } }
     }
 
     static class Store
@@ -2452,19 +2525,18 @@ namespace EasyDesktop
 
         void RunUpdate()
         {
-            if (!Store.Save(Items)) return;
-            string bat = Path.Combine(Application.StartupPath, "Update.bat");
-            if (!File.Exists(bat))
-            {
-                // Downloaded as a finished program: the new version is under Releases
-                try { Process.Start(new ProcessStartInfo("https://github.com/kennethhandersen/easydesktop/releases/latest") { UseShellExecute = true }); }
-                catch (Exception ex) { MessageBox.Show(this, ex.Message, "EasyDesktop"); }
-                return;
-            }
             if (MessageBox.Show(this, L.T("Get the newest version now?\n\nThe program closes and opens again. Your shortcuts stay as they are."),
                 "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-            try { Process.Start(new ProcessStartInfo(bat) { UseShellExecute = true, WorkingDirectory = Application.StartupPath }); }
-            catch (Exception ex) { MessageBox.Show(this, ex.Message, "EasyDesktop"); }
+            if (!Store.Save(Items)) return;
+            updateBtn.Enabled = false;
+            updateBtn.Text = L.T("Loading…");
+            Updates.Install(this, message =>
+            {
+                updateBtn.Enabled = true;
+                if (message == null) { Quit(); return; }
+                ShowAll();
+                MessageBox.Show(this, message, "EasyDesktop");
+            });
         }
 
         void Add(Shortcut s) { Items.Add(s); ShowAll(); }

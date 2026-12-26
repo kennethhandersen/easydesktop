@@ -5,13 +5,13 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 ## Most important
 
 - **Nothing may be changed by accident.** Anything that changes something belongs in the editing view (Ctrl+Shift+T). Shortcuts and icons are saved only by "Save and lock".
-- `main` must always build: `Update.bat` downloads it directly to users' PCs.
+- `main` must always build: GitHub makes a release from it when the version is new, and users' PCs download that release.
 - The repo is public: no private pictures, names, addresses or keys.
 - **Everything in the repo is in English:** code, comments, file names, commit messages and documentation. Danish and German belong only in the translation files.
 
 ## Code
 
-- One source file, `EasyDesktop.cs` (WinForms, UTF-8 with BOM), built by `Build.bat` with Windows' own csc.exe. **C# 5 only** (no `$""`, `?.`, `nameof`), no NuGet.
+- One source file, `EasyDesktop.cs` (WinForms, UTF-8 with BOM), built by `.github/workflows/build.yml` with Windows' own csc.exe. **C# 5 only** (no `$""`, `?.`, `nameof`), no NuGet.
 - Pixel sizes are written with `Ui.U(...)`, so they follow the scaling of the screen.
 
 ## Texts and languages
@@ -24,8 +24,9 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 
 - Raise the version with every change, in three places: `Program.Version`, `AssemblyVersion` and `AssemblyFileVersion`. Fixes: 1.5.0 → 1.5.1. New features: 1.5.x → 1.6.0.
 - The program finds new versions by reading `const string Version` in `EasyDesktop.cs` on `main`, so the form of that line must not change.
-- `.github/workflows/build.yml` builds the exe and makes a release when `Version` is new. If the csc options in `Build.bat` change, change them there too.
-- PCs with a version before 1.13 update with their old `Opdater.bat` and `Byg.bat`, which use the same source file, icon and csc options.
+- `.github/workflows/build.yml` builds the exe and makes a release when `Version` is new. Everyone runs that same exe, so Windows can get to know the file; there are no .bat files to build it locally. Every new unsigned version starts from scratch, so collect small changes in one release.
+- The program updates itself (`Updates.Install`) from `releases/download/v{version}/EasyDesktop-{version}.zip`. The name and the contents of the zip must not change.
+- PCs with a version before 1.14 update once more with their old .bat files, which build `EasyDesktop.cs` from `main`. Keep the file name, the icon name and the csc options.
 - The commit message starts with the version. Update `README.md` when something works differently.
 
 ## Data on the PC

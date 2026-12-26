@@ -22,7 +22,7 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          # same compiler and options as in Build.bat
+          # the C# compiler that comes with Windows
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize /codepage:65001 /r:System.IO.Compression.dll /r:System.Web.Extensions.dll /win32icon:easydesktop.ico /out:EasyDesktop.exe EasyDesktop.cs
           if ($LASTEXITCODE) { exit 1 }
           $v = [regex]::Match((Get-Content EasyDesktop.cs -Raw), 'const string Version = "([0-9.]+)"').Groups[1].Value

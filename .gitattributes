@@ -1,4 +1,2 @@
-# Line endings: Windows needs CRLF in .bat files
-*.bat text eol=crlf
 *.cs text
 *.ico binary

@@ -130,3 +130,5 @@ Type the PIN => PIN eingeben
 The PIN is wrong => Die PIN ist falsch
 It must be 4-8 digits => Sie muss 4-8 Ziffern haben
 The two are not the same => Die beiden sind nicht gleich
+You already have the newest version. => Du hast bereits die neueste Version.
+The new version could not be installed. The one you have stays as it is.\n\n => Die neue Version konnte nicht installiert werden. Deine bleibt, wie sie ist.\n\n

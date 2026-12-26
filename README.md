@@ -25,13 +25,11 @@ A calm full-screen start page for Windows 11 with a few big shortcuts. You decid
 
 ## Install
 
-1. Choose **Code → Download ZIP** on this page. Right-click the ZIP file, choose **Properties**, and tick **Unblock** if it is shown.
-2. Unpack it to a permanent folder, for example `C:\EasyDesktop`.
-3. Double-click `Build.bat`. It uses the C# compiler that comes with Windows, so nothing else is needed. It also puts a shortcut on the desktop.
+1. Download the ZIP file from the [newest release](https://github.com/kennethhandersen/easydesktop/releases/latest). Right-click it, choose **Properties**, and tick **Unblock** if it is shown.
+2. Unpack it to a permanent folder, for example `C:\EasyDesktop`. Keep the `languages` folder next to the program.
+3. Start `EasyDesktop.exe`. The first time, it opens in the editing view. Set up the tiles and choose **Save and lock**.
 
-The first time, the program opens in the editing view. Set up the tiles and choose **Save and lock**.
-
-Or download the finished program from [Releases](https://github.com/kennethhandersen/easydesktop/releases). It is not signed yet, so Windows may warn about it, and Smart App Control may stop it.
+The program is not signed yet, so Windows may warn about it, and Smart App Control may stop it.
 
 ## Keys
 
@@ -50,7 +48,7 @@ The **?** button in the editing view shows help and the version.
 - **Background from a folder:** Choose **Background → Choose a folder of pictures**. The program makes a collage of 10 pictures at a time, subfolders included, and takes the next 10 every 15 minutes, or when you press **Next pictures** at the top. The pictures are shuffled, but all are shown before the first ones return. The pictures stay in the folder, so they are not part of a backup.
 - **Places around the world:** The Windows spotlight pictures with the name of the place. A click opens a page where you can read more. They are fetched from Microsoft, change every 15 minutes and are also shown without a connection.
 - **Background:** With several pictures, the program always begins with the first by file name.
-- **Updates:** The program looks for a new version here on GitHub shortly after start and every six hours. If there is one, the button for it is highlighted in the editing view, so daily use is never disturbed. You install it yourself with **Get version** in the editing view, or by running `Update.bat`. Your shortcuts are not touched.
+- **Updates:** The program looks for a new version here on GitHub shortly after start and every six hours. If there is one, the button for it is highlighted in the editing view, so daily use is never disturbed. You install it yourself with **Get version** in the editing view. The program then downloads the finished release from GitHub. If Windows will not start the new version, the old one stays. Your shortcuts are not touched.
 - **PIN:** Choose **PIN** in the editing view, and then **Save and lock**. After that, Ctrl+Shift+T and Ctrl+Shift+Q ask for the PIN. **Turn off** always works without it. If you forget it, delete `pin.txt` in `%AppData%\EasyDesktop` and start the program again. It keeps curious fingers out, but is not real security.
 - **Backup:** The button in the editing view saves everything in one ZIP file, which can also be restored on another PC. It can also bring back an earlier version or open the folder with the files.
 - **Your data** is in `%AppData%\EasyDesktop` and is not sent anywhere.
@@ -66,13 +64,18 @@ Nothing about you or your use is collected. The program goes online only for:
 
 As with any website, they can see your IP address. The web version fetches logos, headlines and the list of places through its own server.
 
-## Code signing
+## Is it safe?
 
-The releases are not signed yet, so Windows cannot show who made them.
+The program is **not code signed yet**, so Windows cannot show who made it and may warn about it. We are looking for a way to get it signed. Free signing for open source requires a project that is better known, so a star, a review or a mention helps.
 
-- Author and reviewer: [kennethhandersen](https://github.com/kennethhandersen)
-- Releases are built from this repo by [GitHub Actions](https://github.com/kennethhandersen/easydesktop/actions).
+Until then, you can check it yourself:
+
+- All the source code is in this repo, and the finished program is built from it by [GitHub Actions](https://github.com/kennethhandersen/easydesktop/actions), not on a private PC.
+- Download it only from [Releases](https://github.com/kennethhandersen/easydesktop/releases) here. GitHub shows the SHA-256 checksum of the file there.
+- You can upload the file to [VirusTotal](https://www.virustotal.com), which checks it with many antivirus programs.
 - What the program sends and fetches is described under [Privacy](#privacy).
+
+Do not turn off your antivirus or Smart App Control just to run it. If Windows stops it, use the [web version](#web-version) or wait for a signed release.
 
 ## Uninstall
 

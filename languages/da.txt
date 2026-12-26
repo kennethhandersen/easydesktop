@@ -130,3 +130,5 @@ Type the PIN => Skriv pinkoden
 The PIN is wrong => Pinkoden er forkert
 It must be 4-8 digits => Den skal være på 4-8 tal
 The two are not the same => De to er ikke ens
+You already have the newest version. => Du har allerede den nyeste version.
+The new version could not be installed. The one you have stays as it is.\n\n => Den nye version kunne ikke installeres. Den, du har, bliver som den er.\n\n
