@@ -38,6 +38,7 @@ The program is not signed yet, so Windows may warn about it, and Smart App Contr
 | Ctrl+Shift+T | Opens the editing view |
 | Ctrl+Shift+Q | Closes the program |
 | Esc | Closes an open favourites tile |
+| Arrow keys and Enter | Choose and open a tile |
 
 The **?** button in the editing view shows help and the version.
 
@@ -52,6 +53,37 @@ The **?** button in the editing view shows help and the version.
 - **PIN:** Choose **PIN** in the editing view, and then **Save and lock**. After that, Ctrl+Shift+T and Ctrl+Shift+Q ask for the PIN. **Turn off the computer** always works without it. If you forget it, delete `pin.txt` in `%AppData%\EasyDesktop` and start the program again. It keeps curious fingers out, but is not real security.
 - **Backup:** The button in the editing view saves everything in one ZIP file, which can also be restored on another PC. It can also bring back an earlier version or open the folder with the files.
 - **Your data** is in `%AppData%\EasyDesktop` and is not sent anywhere.
+
+## Several PCs with the same setup
+
+A club, a school or a library can keep the shortcuts in one folder on a server, so a change is made only once. Start the program with the folder:
+
+```
+EasyDesktop.exe --folder "\\server\share\easydesktop"
+```
+
+- The first time, the folder is empty and the editing view opens. **Save and lock** saves to the server. The other PCs show the change the next time the program starts, or with **Start over**.
+- Let ordinary users only read the folder, so only you can change it. A PIN helps too.
+- Every PC keeps a copy, which is used if the server cannot be reached. Nothing can be changed meanwhile.
+
+Two settings can be added to `indstillinger.txt` in the folder:
+
+| Line | What it does |
+|---|---|
+| `covers=1` | A wide icon, for example a picture of a game, fills the tile |
+| `accent=#E0262B` | Your own colour for markings and buttons |
+
+## Add-ons
+
+You can build on EasyDesktop without changing it. An add-on is a `.dll` file in a folder called `addons` next to the program. Without one, the program runs as usual, and updates do not touch the folder.
+
+**To add one:** Open the editing view with Ctrl+Shift+T, choose **Add-ons → Add from a file**, or drag the file into the window. It is removed in the same place.
+
+**To share one:** Send the `.dll` file, or make a package: a `.zip` with the `.dll` in a folder called `addons`. If you put the files from a backup in the same `.zip`, your shortcuts, icons and background come with it.
+
+An add-on can react when a tile is clicked, ask a question, show its own windows and have its own settings in `indstillinger.txt`. See [HelloAddon.cs](examples/HelloAddon.cs), which also shows how to build it with the compiler that is already in Windows.
+
+An add-on is a program and can do everything you can do on the PC. Use only add-ons from someone you trust.
 
 ## Privacy
 

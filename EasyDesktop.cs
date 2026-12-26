@@ -4,6 +4,11 @@
 // The tiles are locked in daily use, so they cannot be moved or deleted by accident.
 //   Ctrl+Shift+T  opens the editing view
 //   Ctrl+Shift+Q  closes the program
+//
+// Start options:
+//   --folder "\\server\share\easydesktop"   shortcuts and settings are read from this folder, so several PCs can share them
+//
+// Add-ons: .dll files in the folder "addons" next to the program can add more without changing this file (see Addon).
 
 using System;
 using System.Collections.Generic;
@@ -31,14 +36,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.15.0.0")]
-[assembly: AssemblyFileVersion("1.15.0.0")]
+[assembly: AssemblyVersion("1.16.0.0")]
+[assembly: AssemblyFileVersion("1.16.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.15.0";
+        public const string Version = "1.16.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -57,6 +62,7 @@ namespace EasyDesktop
                     try { first = mutex.WaitOne(15000); } catch (AbandonedMutexException) { first = true; }
                 if (!first) { ShowRunning(); return; }
                 Updates.CleanUp();
+                Addons.CleanUp();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new MainForm());
@@ -153,6 +159,7 @@ namespace EasyDesktop
         public string Name;
         public string Target;
         public Image Icon;
+        public Image Cover;     // a wide picture that fills the tile; only with the setting "covers"
         public string NewIcon;  // icon chosen in the editing view but not saved yet; "" = back to the default
         public DateTime Opened;
         public readonly List<Shortcut> Children = new List<Shortcut>();     // only in a group
@@ -182,8 +189,9 @@ namespace EasyDesktop
                 Process.Start("explorer.exe", "\"" + ShellPath + "\"");
             else
             {
-                if (!File.Exists(Target) && !Directory.Exists(Target)) throw new FileNotFoundException(L.T("It no longer exists."));
-                var i = new ProcessStartInfo(Target) { UseShellExecute = true };
+                string near = Store.Near(Target);
+                if (!File.Exists(near) && !Directory.Exists(near)) throw new FileNotFoundException(L.T("It no longer exists."));
+                var i = new ProcessStartInfo(near) { UseShellExecute = true };
                 if (File.Exists(Target)) i.WorkingDirectory = Path.GetDirectoryName(Target);
                 Process.Start(i);
             }
@@ -426,7 +434,7 @@ namespace EasyDesktop
         static string CacheFile(string url)
         {
             var u = new Uri(url);
-            return Path.Combine(Store.Dir, "Logoer", u.Host + (u.IsDefaultPort ? "" : "-" + u.Port) + ".png");
+            return Path.Combine(Store.Local, "Logoer", u.Host + (u.IsDefaultPort ? "" : "-" + u.Port) + ".png");
         }
 
         public static Image Cached(string url)
@@ -742,7 +750,7 @@ namespace EasyDesktop
         public const string Choice = "spotlight:";
         const string Source = "https://fd.api.iris.microsoft.com/v4/api/selection?&placement=88000820&bcnt=4&fmt=json&country={0}&locale={1}";
         const int Keep = 24;
-        static readonly string Dir = Path.Combine(Store.Dir, "Steder");
+        static readonly string Dir = Path.Combine(Store.Local, "Steder");
         static readonly string ListFile = Path.Combine(Dir, "steder.txt");
         static DateTime lastTry = DateTime.MinValue;
 
@@ -913,7 +921,7 @@ namespace EasyDesktop
             try
             {
                 File.Copy(Path.Combine(work, "EasyDesktop.exe"), exe);
-                Process.Start(new ProcessStartInfo(exe, Restarted) { UseShellExecute = false, WorkingDirectory = Application.StartupPath });
+                Process.Start(new ProcessStartInfo(exe, Restarted + Store.StartOptions) { UseShellExecute = false, WorkingDirectory = Application.StartupPath });
             }
             catch { File.Delete(exe); File.Move(old, exe); throw; }
 
@@ -934,8 +942,89 @@ namespace EasyDesktop
 
     static class Store
     {
-        public static readonly string Dir = Path.Combine(
+        // What belongs to this PC only. Also the folder for everything else, unless a shared folder is given.
+        public static readonly string Local = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EasyDesktop");
+        // A folder that several PCs share, given with --folder. Null in ordinary use.
+        public static readonly string Shared = FolderOption();
+        // The shared folder could not be reached at start, so the copy on this PC is used and nothing can be changed
+        public static bool Offline;
+        static readonly object copying = new object();
+        static readonly string SharedCopy = Path.Combine(Local, "Shared copy");
+        public static readonly string Dir = FindDir();
+
+        public static string StartOptions { get { return Shared == null ? "" : " --folder \"" + Shared + "\""; } }
+
+        static string FolderOption()
+        {
+            var args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "--folder");
+            string folder = i > 0 && i + 1 < args.Length ? args[i + 1].Trim().Trim('"').TrimEnd('\\') : "";
+            return folder == "" ? null : folder;
+        }
+
+        static string FindDir()
+        {
+            if (Shared == null) return Local;
+            var watch = Stopwatch.StartNew();
+            for (int i = 0; i < 5; i++)     // the network may not be ready right after Windows has started
+            {
+                if (watch.Elapsed.TotalSeconds > 10) break;     // a server that does not answer can take long each time
+                if (i > 0) Thread.Sleep(1000);
+                if (Directory.Exists(Shared)) return Shared;
+            }
+            Offline = true;
+            return SharedCopy;
+        }
+
+        // Keeps a copy of the shared folder on this PC for when the server cannot be reached
+        static void CopyShared()
+        {
+            if (Shared == null || Offline) return;
+            ThreadPool.QueueUserWorkItem(o =>
+            {
+                lock (copying) try     // one copy at a time
+                {
+                    foreach (var d in new[] { "" }.Concat(BackupDirs))
+                    {
+                        string from = Path.Combine(Dir, d), to = Path.Combine(SharedCopy, d);
+                        var names = !Directory.Exists(from) ? new string[0] : d != "" ? Directory.GetFiles(from).Select(Path.GetFileName).ToArray() :
+                            new[] { ListFile, SettingsFile, PinFile }.Where(File.Exists).Select(Path.GetFileName).ToArray();
+                        Directory.CreateDirectory(to);
+                        foreach (var f in Directory.GetFiles(to)) if (!names.Contains(Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)) File.Delete(f);
+                        foreach (var n in names)
+                        {
+                            var a = new FileInfo(Path.Combine(from, n));
+                            var b = new FileInfo(Path.Combine(to, n));
+                            if (!b.Exists || a.Length != b.Length || a.LastWriteTimeUtc != b.LastWriteTimeUtc) a.CopyTo(b.FullName, true);
+                        }
+                    }
+                }
+                catch { }
+            });
+        }
+
+        // Shortcut files on a server can make Windows ask before opening them, so the copy on this PC is used if it is there
+        public static string Near(string file)
+        {
+            if (Shared == null || !file.StartsWith(Shared + "\\", StringComparison.OrdinalIgnoreCase)) return file;
+            string copy = Path.Combine(SharedCopy, file.Substring(Shared.Length + 1));
+            return File.Exists(copy) ? copy : file;
+        }
+
+        // The shortcut files lie in the shared folder, wherever it is and whatever it was called when they were added
+        static List<Shortcut> Found(List<Shortcut> list)
+        {
+            foreach (var s in Shortcut.Flat(list))
+            {
+                if (Shared == null && !s.Target.StartsWith("Genveje\\")) continue;     // from a package; otherwise the whole path is right
+                var m = Regex.Match(s.Target, @"(^|\\)Genveje\\([^\\]+)$");
+                string file = m.Success ? Path.Combine(Dir, "Genveje", m.Groups[2].Value) : "";
+                if (m.Success && File.Exists(file)) s.Target = file;
+            }
+            return list;
+        }
+
         static readonly string ListFile = Path.Combine(Dir, "genveje.txt");
         static readonly string SettingsFile = Path.Combine(Dir, "indstillinger.txt");
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -948,6 +1037,12 @@ namespace EasyDesktop
         public static bool Dark, FullScreen;
         public static string PictureFolder = "";    // a folder to make collages from
         public static string Lang = "";     // empty = same language as Windows
+        // Set only in indstillinger.txt: covers=1 (wide icons fill the tile), accent=#RRGGBB
+        public static bool Covers;
+        public static string Accent = "";
+        // Lines that are not ours, for example from an add-on. They are kept when saving.
+        public static readonly List<string> Other = new List<string>();
+        static readonly string[] Known = { "stoerrelse", "moerk", "fuldskaerm", "sprog", "mappe", "covers", "accent" };
 
         // PIN for the editing view and for closing the program: "salt:checksum", empty = none. Kept in its own file, so it is not part of a backup.
         // If the PIN is forgotten, delete pin.txt. It protects against accidents and curiosity, not against someone determined to get in.
@@ -972,11 +1067,11 @@ namespace EasyDesktop
             try { return p.Length == 2 && PinSum(code, Convert.FromBase64String(p[0])) == p[1]; }
             catch (FormatException) { return false; }
         }
-        public static bool IsNew { get { return !File.Exists(ListFile) && Copies().Length == 0; } }
+        public static bool IsNew { get { return !Offline && !File.Exists(ListFile) && Copies().Length == 0; } }
 
         public static List<Shortcut> Load()
         {
-            TileSize = 1; Dark = false; FullScreen = true; Lang = ""; PictureFolder = "";
+            TileSize = 1; Dark = false; FullScreen = true; Lang = ""; PictureFolder = ""; Covers = false; Accent = ""; Other.Clear();
             try
             {
                 if (File.Exists(SettingsFile))
@@ -988,6 +1083,9 @@ namespace EasyDesktop
                         if (line.StartsWith("fuldskaerm=")) FullScreen = line.Substring(11) == "1";
                         if (line.StartsWith("mappe=")) PictureFolder = line.Substring(6).Trim().Replace("windows:", Spotlight.Choice);     // "windows:" is from 1.8
                         if (line.StartsWith("sprog=")) Lang = line.Substring(6).Trim();
+                        if (line.StartsWith("covers=")) Covers = line.Substring(7).Trim() == "1";
+                        if (line.StartsWith("accent=")) Accent = line.Substring(7).Trim();
+                        if (line.Trim() != "" && !Known.Contains(line.Split('=')[0])) Other.Add(line);
                     }
             }
             catch { }
@@ -996,12 +1094,13 @@ namespace EasyDesktop
 
             // If the file is missing or damaged, the newest intact copy is used
             var list = Read(ListFile);
-            if (list != null) return list;
+            if (list != null) { CopyShared(); return Found(list); }
             foreach (var copy in Copies())
             {
                 list = Read(copy);
-                if (list != null) return list;
+                if (list != null) return Found(list);
             }
+            if (Offline) return new List<Shortcut>();
             return new List<Shortcut>
             {
                 new Shortcut("web", L.T("Internet"), L.Code == "da" ? "https://www.google.dk" : "https://www.google.com"),
@@ -1044,6 +1143,7 @@ namespace EasyDesktop
         {
             try
             {
+                if (Offline) throw new IOException(L.T("The shared folder cannot be reached."));
                 Directory.CreateDirectory(CopyDir);
                 foreach (var s in Shortcut.Flat(list)) OwnIcon.Commit(s);
                 var lines = new List<string> { First };
@@ -1068,8 +1168,10 @@ namespace EasyDesktop
                 if (File.Exists(ListFile)) File.Delete(ListFile);
                 File.Move(temp, ListFile);
                 File.WriteAllText(SettingsFile, "stoerrelse=" + TileSize + "\r\nmoerk=" + (Dark ? "1" : "0") +
-                    "\r\nfuldskaerm=" + (FullScreen ? "1" : "0") + "\r\nsprog=" + Lang + "\r\nmappe=" + PictureFolder + "\r\n", new UTF8Encoding(false));
+                    "\r\nfuldskaerm=" + (FullScreen ? "1" : "0") + "\r\nsprog=" + Lang + "\r\nmappe=" + PictureFolder + "\r\n" +
+                    (Covers ? "covers=1\r\n" : "") + (Accent != "" ? "accent=" + Accent + "\r\n" : "") + string.Concat(Other.Select(o => o + "\r\n")), new UTF8Encoding(false));
                 if (Pin != "") File.WriteAllText(PinFile, Pin); else File.Delete(PinFile);
+                CopyShared();
                 return true;
             }
             catch (Exception ex)
@@ -1237,7 +1339,7 @@ namespace EasyDesktop
             set
             {
                 using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
-                    if (value) k.SetValue("EasyDesktop", "\"" + Application.ExecutablePath + "\"");
+                    if (value) k.SetValue("EasyDesktop", "\"" + Application.ExecutablePath + "\"" + StartOptions);
                     else k.DeleteValue("EasyDesktop", false);
             }
         }
@@ -1267,6 +1369,7 @@ namespace EasyDesktop
             Txt = dark ? Color.FromArgb(244, 247, 250) : Color.FromArgb(22, 32, 44);
             Dim = dark ? Color.FromArgb(178, 190, 204) : Color.FromArgb(76, 90, 106);
             Accent = dark ? Color.FromArgb(92, 170, 255) : Color.FromArgb(0, 92, 184);
+            if (Store.Accent != "") try { Accent = ColorTranslator.FromHtml(Store.Accent); } catch { }
         }
 
         public static GraphicsPath Round(RectangleF r, float radius)
@@ -1589,6 +1692,28 @@ namespace EasyDesktop
             return Letter(s, size);
         }
 
+        // A wide picture (for example of a game) that fills the tile, or null
+        public static Image Cover(Shortcut s, int width)
+        {
+            string own = s.NewIcon ?? OwnIcon.Find(s.Name);
+            if (!Store.Covers || string.IsNullOrEmpty(own)) return null;
+            try
+            {
+                using (var img = OwnIcon.Load(own))
+                {
+                    if (img.Width < img.Height * 1.2f) return null;
+                    var bmp = new Bitmap(width, Math.Max(1, width * img.Height / img.Width), PixelFormat.Format32bppPArgb);
+                    using (var g = Graphics.FromImage(bmp))
+                    {
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.DrawImage(img, 0, 0, bmp.Width, bmp.Height);
+                    }
+                    return bmp;
+                }
+            }
+            catch { return null; }
+        }
+
         // Windows' own thumbnail: fast, turned the right way, and can also show iPhone pictures if Windows can
         public static Image Thumbnail(string file, int size) { return FromShell(file, size, 9); }     // 8 = thumbnail only, 1 = may be larger
 
@@ -1680,7 +1805,11 @@ namespace EasyDesktop
 
         public void Reset(List<Shortcut> items)
         {
-            foreach (var s in Shortcut.Flat(Items)) if (s.Icon != null) { s.Icon.Dispose(); s.Icon = null; }
+            foreach (var s in Shortcut.Flat(Items))
+            {
+                if (s.Icon != null) { s.Icon.Dispose(); s.Icon = null; }
+                if (s.Cover != null) { s.Cover.Dispose(); s.Cover = null; }
+            }
             Items = items;
             group = null;
             over = grabbed = -1;
@@ -1751,6 +1880,8 @@ namespace EasyDesktop
                 if (s.Icon != null && s.Icon.Width == IconSize) continue;
                 if (s.Icon != null) s.Icon.Dispose();
                 s.Icon = Icons.Get(s, IconSize);
+                if (s.Cover != null) s.Cover.Dispose();
+                s.Cover = Icons.Cover(s, W * 5 / 4);
                 if (s.Kind == "web" && s.Name != "Internet") FetchLogo(s);
             }
         }
@@ -2002,7 +2133,17 @@ namespace EasyDesktop
             Ui.Box(g, r, 18, hot ? Ui.Hover : Ui.Card, hot || opening ? Ui.Accent : Ui.Border, hot || opening ? 3 : 1);
             int area = r.Height - (Editing ? Ui.U(50) : 0), text = Ui.U(new[] { 58, 66, 76 }[Store.TileSize]);
             if (s.IsGroup) MiniIcons(g, s, new Rectangle(r.X, r.Y + Ui.U(14), r.Width, area - text - Ui.U(12)));
-            if (s.Icon != null)
+            if (s.Cover != null)
+            {
+                var room = new Rectangle(r.X + Ui.U(4), r.Y + Ui.U(4), r.Width - Ui.U(8), area - text - Ui.U(4));
+                float k = Math.Max((float)room.Width / s.Cover.Width, (float)room.Height / s.Cover.Height), cw = s.Cover.Width * k, ch = s.Cover.Height * k;
+                var before = g.Save();
+                using (var p = Ui.Round(new RectangleF(r.X + Ui.U(4), r.Y + Ui.U(4), r.Width - Ui.U(8), r.Height), Ui.U(15))) g.SetClip(p, CombineMode.Intersect);
+                g.IntersectClip(room);
+                g.DrawImage(s.Cover, room.X + (room.Width - cw) / 2, room.Y + (room.Height - ch) / 2, cw, ch);
+                g.Restore(before);
+            }
+            else if (s.Icon != null)
             {
                 int m = Math.Min(IconSize, area - text - Ui.U(10));
                 g.DrawImage(s.Icon, new Rectangle(r.X + (r.Width - m) / 2, r.Y + Ui.U(8) + (area - text - m) / 2, m, m));
@@ -2085,31 +2226,92 @@ namespace EasyDesktop
             Invalidate();
             if (moved) return;
 
-            int hit = Hit(e.Location);
+            Choose(e.Location);
+        }
+
+        void Choose(Point at)
+        {
+            int hit = Hit(at);
             if (group != null)
             {
                 // Back, or a click beside the group, closes it again
                 if ((DateTime.UtcNow - groupOpened).TotalMilliseconds < 600) return;
                 if (hit == Shown.Count && hit == Hit(down)) CloseGroup();
-                else if (hit < 0) { if (pressedOutside && !GroupBox().Contains(e.Location)) CloseGroup(); }
+                else if (hit < 0) { if (pressedOutside && !GroupBox().Contains(at)) CloseGroup(); }
                 else if (hit == Hit(down)) Launch(Shown[hit]);
                 return;
             }
-            if (PlaceBox().Contains(e.Location) && PlaceBox().Contains(down)) { Launch(place); return; }
+            if (PlaceBox().Contains(at) && PlaceBox().Contains(down)) { Launch(place); return; }
             if (hit < 0 || hit != Hit(down)) return;
             if (hit == Items.Count) { if (AddClicked != null) AddClicked(); return; }
             var s = Items[hit];
             if (Editing)
             {
                 var r = Cell(hit);
-                if (RemoveBtn(r).Contains(e.Location)) RemoveClicked(s);
-                else if (EditBtn(r).Contains(e.Location)) EditClicked(s);
+                if (RemoveBtn(r).Contains(at)) RemoveClicked(s);
+                else if (EditBtn(r).Contains(at)) EditClicked(s);
                 return;
             }
             if (s.IsNews && s.News.Count == 0) { s.NewsFailed = false; FetchNews(); Invalidate(); return; }     // try again
             if (s.IsGroup || s.IsNews) { group = s; over = -1; groupOpened = DateTime.UtcNow; Invalidate(); return; }
             Launch(s);
         }
+
+        // The arrow keys move the marking between the tiles, and Enter opens the marked one. Only in daily use.
+        public bool Key(Keys key)
+        {
+            bool arrow = key == Keys.Left || key == Keys.Right || key == Keys.Up || key == Keys.Down;
+            if (Editing || (!arrow && key != Keys.Enter)) return false;
+            int n = group != null ? Shown.Count + 1 : Items.Count;      // in a group, Back comes last
+            if (n == 0) return false;
+            if (over >= n) over = -1;
+            if (key == Keys.Enter)
+            {
+                if (over < 0) return false;
+                var r = Area(over);
+                down = new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
+                Choose(down);
+                return true;
+            }
+            if (over < 0) over = 0;
+            else if (key == Keys.Left) over = (over + n - 1) % n;
+            else if (key == Keys.Right) over = (over + 1) % n;
+            else
+            {
+                // The nearest tile above or below
+                var from = Area(over);
+                int best = -1, least = int.MaxValue;
+                for (int i = 0; i < n; i++)
+                {
+                    var r = Area(i);
+                    int dy = key == Keys.Up ? from.Y - r.Y : r.Y - from.Y;
+                    int far = dy * 4 + Math.Abs(r.X + r.Width / 2 - from.X - from.Width / 2);
+                    if (dy > 0 && far < least) { least = far; best = i; }
+                }
+                if (best >= 0) over = best;
+            }
+            var panel = Parent as ScrollableControl;
+            if (group == null && panel != null)
+            {
+                var r = Area(over);
+                int y = -panel.AutoScrollPosition.Y;
+                if (r.Y < y) panel.AutoScrollPosition = new Point(0, r.Y - Gap);
+                else if (r.Bottom > y + panel.ClientSize.Height) panel.AutoScrollPosition = new Point(0, r.Bottom + Gap - panel.ClientSize.Height);
+            }
+            Invalidate();
+            return true;
+        }
+
+        // An add-on opens the tile itself: "Opening..." is shown until it says that it is done
+        public void Busy(Shortcut s, bool on)
+        {
+            s.Opened = on ? DateTime.UtcNow.AddMinutes(2) : DateTime.UtcNow;
+            feedback.Start();
+            if (on) Front.Follow(FindForm());
+            Invalidate();
+        }
+
+        Rectangle Area(int i) { return group == null ? Cell(i) : i < Shown.Count ? GroupCell(i) : CloseBtn(); }
 
         void Launch(Shortcut s)
         {
@@ -2118,6 +2320,7 @@ namespace EasyDesktop
             if (IsOpening(s)) return;
             try
             {
+                if (Addons.Open(s)) return;
                 s.Opened = DateTime.UtcNow;
                 feedback.Start();
                 Front.Follow(FindForm());
@@ -2141,7 +2344,7 @@ namespace EasyDesktop
         readonly FlowLayoutPanel tools;
         readonly Label clock, date, hint;
         bool updateReady;       // Windows has an update ready
-        readonly Btn overBtn, nextBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn;
+        readonly Btn overBtn, nextBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn, addonBtn;
         readonly Timer timer = new Timer { Interval = 1000 }, checkTimer = new Timer { Interval = 5000 }, newsTimer = new Timer { Interval = 10 * 60 * 1000 };
         bool allowClose;
         Image picture;
@@ -2187,8 +2390,9 @@ namespace EasyDesktop
             updateBtn = new Btn(L.T("Get new version"), (s, e) => RunUpdate()).NoFocus();
             closeBtn = new Btn(L.T("Close program"), (s, e) => Quit()).NoFocus();
             langBtn = new Btn("", (s, e) => PickLanguage()).NoFocus();
+            addonBtn = new Btn(L.T("Add-ons"), (s, e) => PickAddon()).NoFocus();
             tools = new BackFlow { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Ui.U(24), Ui.U(4), Ui.U(16), 0), Visible = false };
-            tools.Controls.AddRange(new Control[] { sizeBtn, lookBtn, picBtn, langBtn, fullBtn, autoBtn, pinBtn, copyBtn, updateBtn, closeBtn });
+            tools.Controls.AddRange(new Control[] { sizeBtn, lookBtn, picBtn, langBtn, fullBtn, autoBtn, pinBtn, copyBtn, addonBtn, updateBtn, closeBtn });
             tools.Controls.Add(hint = new Label
             {
                 BackColor = Color.Transparent, AutoSize = true, Font = new Font("Segoe UI", 11f), Margin = new Padding(Ui.U(6), Ui.U(12), 0, 0),
@@ -2215,21 +2419,28 @@ namespace EasyDesktop
             checkTimer.Tick += (s, e) => { checkTimer.Interval = 6 * 60 * 60 * 1000; Updates.Check(this, ShowUpdate); };
             checkTimer.Start();     // shortly after start and then every six hours
             DragEnter += (s, e) => { if (board.Editing && e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
-            DragDrop += (s, e) => { if (board.Editing) foreach (var f in (string[])e.Data.GetData(DataFormats.FileDrop)) AddPath(f); };
+            DragDrop += (s, e) => { if (board.Editing) foreach (var f in (string[])e.Data.GetData(DataFormats.FileDrop)) if (Addons.IsAddon(f)) { AddAddon(f); break; } else AddPath(f); };
             Tick();
-            Shown += (s, e) => { board.FetchNews(); UsePicture(); };
+            Shown += (s, e) => { board.FetchNews(); UsePicture(); Addons.Start(new AddonHost(this, board, () => picture)); };
             SetEditing(isNew);      // the first time there is something to set up; otherwise always locked
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
         {
-            if (keys == (Keys.Control | Keys.Shift | Keys.T)) { if (!board.Editing && PinOk()) SetEditing(true); return true; }
+            if (keys == (Keys.Control | Keys.Shift | Keys.T))
+            {
+                if (board.Editing) return true;
+                if (Store.Offline) MessageBox.Show(this, L.T("The shared folder cannot be reached.") + "\n\n" + Store.Shared, "EasyDesktop");
+                else if (PinOk()) SetEditing(true);
+                return true;
+            }
             if (keys == (Keys.Control | Keys.Shift | Keys.Q)) { if (board.Editing || PinOk()) Quit(); return true; }
             if (keys == Keys.Escape && board.CloseGroup()) return true;
+            if (board.Key(keys)) return true;
             return base.ProcessCmdKey(ref msg, keys);
         }
 
-        bool PinOk()
+        public bool PinOk()
         {
             if (Store.Pin == "") return true;
             using (var d = new PinDialog(false)) return d.ShowDialog(this) == DialogResult.OK;
@@ -2317,10 +2528,11 @@ namespace EasyDesktop
             picBtn.Text = L.T("Background");
             nextBtn.Text = L.T(Store.PictureFolder == Spotlight.Choice ? "Next picture" : "Next pictures");
             copyBtn.Text = L.T("Backup");
+            addonBtn.Text = L.T("Add-ons");
             ShowUpdate();
             closeBtn.Text = L.T("Close program");
             langBtn.Text = L.T("Language: {0}", L.Name);
-            hint.Text = L.T("Drag a tile to move it. Ctrl+Shift+T opens this view again.") + "  Version " + Program.Version;
+            hint.Text = L.T("Drag a tile to move it. Ctrl+Shift+T opens this view again.") + "  Version " + Program.Version + Addons.Names;
             Tick();
             PlaceButtons();
             sizeBtn.Text = L.T(new[] { "Size: Small", "Size: Medium", "Size: Large" }[Store.TileSize]);
@@ -2532,6 +2744,48 @@ namespace EasyDesktop
             catch (Exception ex) { MessageBox.Show(this, L.T("It did not work.") + "\n\n" + ex.Message, "EasyDesktop"); }
         }
 
+        void PickAddon()
+        {
+            var have = Addons.Files();
+            string what;
+            using (var d = new ChoiceDialog(L.T("Add-ons"), L.T("What would you like to do?"),
+                new[] { L.T("Add from a file") }.Concat(have.Select(f => L.T("Remove \"{0}\"", Path.GetFileNameWithoutExtension(f)))).Concat(new[] { L.T("Cancel") }).ToArray(),
+                new[] { "add" }.Concat(have).Concat(new[] { "" }).ToArray()))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK || d.Choice == "") return;
+                what = d.Choice;
+            }
+            if (what == "add")
+            {
+                using (var f = new OpenFileDialog { Title = L.T("Add from a file"), Filter = L.T("Add-ons") + "|*.zip;*.dll" })
+                    if (f.ShowDialog(this) == DialogResult.OK) AddAddon(f.FileName);
+                return;
+            }
+            if (MessageBox.Show(this, L.T("Remove \"{0}\"?\n\nThe program closes and opens again. Your shortcuts stay as they are.", Path.GetFileNameWithoutExtension(what)),
+                "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes || !Store.Save(Items)) return;
+            try { Addons.Remove(what); Addons.Restart(); Quit(); }
+            catch (Exception ex) { MessageBox.Show(this, L.T("It did not work.") + "\n\n" + ex.Message, "EasyDesktop"); }
+        }
+
+        void AddAddon(string file)
+        {
+            try
+            {
+                if (!Addons.IsAddon(file)) { MessageBox.Show(this, L.T("The file is not an add-on for EasyDesktop."), "EasyDesktop"); return; }
+                if (MessageBox.Show(this, L.T("Add \"{0}\"?\n\nAn add-on is a program and can do everything you can do on the PC. Say yes only if you trust the one who made it.\n\nThe program closes and opens again.",
+                    Path.GetFileNameWithoutExtension(file)), "EasyDesktop", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                bool setup = Addons.HasSetup(file) && MessageBox.Show(this,
+                    L.T("The add-on comes with its own shortcuts and background. Use them instead of yours?\n\nTake a backup first if you want to keep your own background."),
+                    "EasyDesktop", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+                if (!Store.Save(Items)) return;
+                Addons.Install(file);
+                if (setup) Store.Restore(file);
+                Addons.Restart();
+                Quit();
+            }
+            catch (Exception ex) { MessageBox.Show(this, L.T("It did not work.") + "\n\n" + ex.Message, "EasyDesktop"); }
+        }
+
         void PickCopy()
         {
             using (var d = new CopyDialog())
@@ -2685,6 +2939,182 @@ namespace EasyDesktop
     }
 
     // =====================================================================
+    //  Add-ons
+    // =====================================================================
+
+    // The base of an add-on: a public class in a .dll in the folder "addons" next to the program.
+    // Add-ons are written by others, so members here may be added but never changed or removed.
+    // See examples/HelloAddon.cs.
+    public abstract class Addon
+    {
+        public AddonHost Host { get; internal set; }
+
+        // Called once, when the main window is shown
+        public virtual void Start() { }
+
+        // Called when a tile is clicked. Return true if the add-on has dealt with it, and false to open it as usual.
+        public virtual bool Open(AddonTile tile) { return false; }
+    }
+
+    // A tile that has been clicked
+    public sealed class AddonTile
+    {
+        internal readonly Shortcut Item;
+        internal AddonTile(Shortcut s) { Item = s; }
+        public string Name { get { return Item.Name; } }
+        // web (website), app (Windows app), fil (file or program), mappe (folder) or mail
+        public string Kind { get { return Item.Kind; } }
+        // The address, the id of the app, or the path of the file
+        public string Target { get { return Item.Kind == "fil" ? Store.Near(Item.Target) : Item.Target; } }
+    }
+
+    // What an add-on can use from the program. Call it only from the window's thread.
+    public sealed class AddonHost
+    {
+        readonly MainForm form;
+        readonly Board board;
+        readonly Func<Image> picture;
+        internal AddonHost(MainForm f, Board b, Func<Image> p) { form = f; board = b; picture = p; }
+
+        public Form Window { get { return form; } }
+        // The background picture, or null. Do not dispose of it.
+        public Image Background { get { return picture(); } }
+        // da, de, en ...
+        public string Language { get { return L.Code; } }
+
+        // A line "name=value" in indstillinger.txt, or an empty text
+        public string Setting(string name)
+        {
+            string line = Store.Other.FirstOrDefault(o => o.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase));
+            return line == null ? "" : line.Substring(name.Length + 1).Trim();
+        }
+
+        // Large buttons to choose between. Returns the number of the choice, or -1 for Cancel.
+        public int Choose(string title, string question, params string[] choices)
+        {
+            using (var d = new ChoiceDialog(title, question, choices.Concat(new[] { L.T("Cancel") }).ToArray(),
+                Enumerable.Range(0, choices.Length).Select(i => i.ToString()).Concat(new[] { "" }).ToArray(), true))
+                return d.ShowDialog(form) == DialogResult.OK && d.Choice != "" ? int.Parse(d.Choice) : -1;
+        }
+
+        // Asks for the PIN if there is one
+        public bool PinOk() { return form.PinOk(); }
+
+        // Shows "Opening..." on the tile until it is called with false
+        public void Busy(AddonTile tile, bool on) { board.Busy(tile.Item, on); }
+
+        // The look of the program
+        public Color CardColor { get { return Ui.Card; } }
+        public Color BackColor { get { return Ui.Bg; } }
+        public Color BorderColor { get { return Ui.Border; } }
+        public Color TextColor { get { return Ui.Txt; } }
+        public Color AccentColor { get { return Ui.Accent; } }
+        // Pixels that follow the scaling of the screen
+        public int Pixels(int px) { return Ui.U(px); }
+        // A box with round corners
+        public void Box(Graphics g, Rectangle r, Color fill) { Ui.Box(g, r, 18, fill, Ui.Border, 1); }
+    }
+
+    static class Addons
+    {
+        static readonly List<Addon> all = new List<Addon>();
+        public static string Names { get { return string.Concat(all.Select(a => a.GetType().Assembly).Distinct().Select(a => a.GetName()).Select(n => "  ·  " + n.Name + " " + n.Version.ToString(3))); } }
+
+        static readonly string Dir = Path.Combine(Application.StartupPath, "addons");
+
+        public static string[] Files()
+        {
+            try { return Directory.GetFiles(Dir, "*.dll").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray(); }
+            catch { return new string[0]; }
+        }
+
+        // An add-on is a .dll, or a package: a .zip with one or more in the folder "addons". A package can also hold
+        // the same files as a backup (genveje.txt, Ikoner ...), so shortcuts and background come with it.
+        static Dictionary<string, byte[]> Read(string file)
+        {
+            var found = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+            if (file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) found[Path.GetFileName(file)] = File.ReadAllBytes(file);
+            else if (file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                using (var from = File.OpenRead(file))
+                using (var zip = new ZipArchive(from, ZipArchiveMode.Read))
+                    foreach (var e in zip.Entries)
+                    {
+                        var m = Regex.Match(e.FullName.Replace('\\', '/'), @"^addons/([^/:]+\.dll)$", RegexOptions.IgnoreCase);
+                        if (m.Success) using (var o = e.Open()) using (var to = new MemoryStream()) { o.CopyTo(to); found[m.Groups[1].Value] = to.ToArray(); }
+                    }
+            return found;
+        }
+
+        public static bool IsAddon(string file)
+        {
+            try { return Read(file).Values.Any(b => Assembly.ReflectionOnlyLoad(b).GetReferencedAssemblies().Any(a => a.Name == "EasyDesktop")); }
+            catch { return false; }
+        }
+
+        public static bool HasSetup(string file)
+        {
+            if (!file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return false;
+            using (var from = File.OpenRead(file)) using (var zip = new ZipArchive(from, ZipArchiveMode.Read)) return zip.GetEntry("genveje.txt") != null;
+        }
+
+        public static void Install(string file)
+        {
+            Directory.CreateDirectory(Dir);
+            foreach (var f in Read(file))
+            {
+                string to = Path.Combine(Dir, f.Key);
+                if (File.Exists(to)) Remove(to);
+                File.WriteAllBytes(to, f.Value);
+            }
+        }
+
+        // An add-on in use can be renamed but not deleted. The rest is cleaned up at the next start.
+        public static void Remove(string file)
+        {
+            File.Move(file, file + "." + Guid.NewGuid().ToString("N") + ".old");
+        }
+
+        public static void CleanUp()
+        {
+            try { foreach (var f in Directory.GetFiles(Dir, "*.old")) File.Delete(f); } catch { }
+        }
+
+        // The new one waits until this one has closed
+        public static void Restart()
+        {
+            Process.Start(new ProcessStartInfo(Application.ExecutablePath, Updates.Restarted + Store.StartOptions) { UseShellExecute = false, WorkingDirectory = Application.StartupPath });
+        }
+
+        // Only from the program's own folder, never from the shared one
+        public static void Start(AddonHost host)
+        {
+            foreach (var file in Files())
+                try
+                {
+                    foreach (var t in Assembly.LoadFrom(file).GetExportedTypes().Where(t => !t.IsAbstract && typeof(Addon).IsAssignableFrom(t)))
+                    {
+                        var a = (Addon)Activator.CreateInstance(t);
+                        a.Host = host;
+                        a.Start();
+                        all.Add(a);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(host.Window, L.T("The add-on \"{0}\" could not be used. If it was downloaded, right-click the file, choose Properties and tick Unblock.", Path.GetFileName(file))
+                        + "\n\n" + ex.Message, "EasyDesktop");
+                }
+        }
+
+        public static bool Open(Shortcut s)
+        {
+            if (all.Count == 0) return false;
+            var tile = new AddonTile(s);
+            return all.Any(a => a.Open(tile));
+        }
+    }
+
+    // =====================================================================
     //  Small windows
     // =====================================================================
     class Dialog : Form
@@ -2809,13 +3239,14 @@ namespace EasyDesktop
     {
         public string Choice;
 
-        public ChoiceDialog(string title, string question, string[] names, string[] values) : base(title, 440, 68 + names.Length * 62)
+        public ChoiceDialog(string title, string question, string[] names, string[] values, bool keys = false) : base(title, 440, 68 + names.Length * 62)
         {
             Txt(question, 18);
             for (int i = 0; i < names.Length; i++)
             {
                 string value = values[i];
-                var b = new Btn(names[i], (s, e) => { Choice = value; DialogResult = DialogResult.OK; }).NoFocus();
+                var b = new Btn(names[i], (s, e) => { Choice = value; DialogResult = DialogResult.OK; });
+                if (!keys) b.NoFocus();     // otherwise the arrow keys and Enter work too
                 b.Symbol = value;
                 b.SetBounds(Ui.U(20), Ui.U(56 + i * 62), ClientSize.Width - Ui.U(40), Ui.U(54));
                 Controls.Add(b);

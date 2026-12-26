@@ -33,6 +33,22 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 
 `%AppData%\EasyDesktop`: `genveje.txt` (type, name, target separated by tabs; a fourth field means that the line belongs to the group above it), `indstillinger.txt` (settings), `pin.txt`, and the folders `Kopier` (copies), `Baggrunde` (backgrounds), `Ikoner` (icons), `Genveje` (shortcut files), `Logoer` (logos) and `Steder` (Windows spotlight pictures; Microsoft's service is not documented and may change). The names and the words inside the files are Danish because existing installations and backups use them, so **do not rename them**. New versions must be able to read old files. A backup is a zip with the same files and folders (without `pin.txt`, `Kopier` and `Logoer`).
 
+## Shared folder (`--folder`)
+
+- `Store.Dir` is then the shared folder, with the same files as above. `Store.Local` is always `%AppData%\EasyDesktop` and holds what belongs to the PC (logos, places, `Shared copy`).
+- Without `--folder`, `covers`, `accent` and add-ons, everything must work exactly as in ordinary use.
+- If the folder cannot be reached at start, `Store.Offline` is true: `Shared copy` is shown and nothing can be saved.
+- The PCs may be reset at every restart (Deep Freeze), so nothing important may be kept only in `Store.Local`.
+
+## Add-ons (`addons`)
+
+- `Addon`, `AddonHost` and `AddonTile` are the only public types. Others build on them: **add members, but never change or remove any**.
+- What only some need (games, accounts, clubs) belongs in an add-on, not in this program. No game pictures or club logos in this repo.
+- Add-ons are loaded only from `addons` next to the program, never from the shared folder.
+- A package is a `.zip` with `addons/*.dll` and, if wanted, the same files as a backup. Others make them, so the form must not change. Nothing is installed without asking first.
+- Unknown lines in `indstillinger.txt` belong to add-ons and are kept when saving.
+- `examples/HelloAddon.cs` must always build.
+
 ## Web version (`web`)
 
 - Plain HTML, CSS and JavaScript without a build step in `web/public`; small helpers in `web/functions/api` (Cloudflare Pages Functions) fetch news, places and logos.
