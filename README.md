@@ -20,7 +20,7 @@ A calm full-screen start page for Windows 11 with a few big shortcuts. You decid
 - **Your own background pictures**, changing on the hour
 - **The pictures Windows uses:** the places around the world from Windows spotlight, with the name of the place and a link to read more
 - **A whole folder of pictures**, shown as a collage of 10 at a time
-- **Windows updates:** the button for turning off says **Update and turn off** when Windows has an update ready
+- **Windows updates:** the button for turning off says **Update and turn off the computer** when Windows has an update ready
 - **Languages:** English, Danish and German
 
 ## Install
@@ -49,7 +49,7 @@ The **?** button in the editing view shows help and the version.
 - **Places around the world:** The Windows spotlight pictures with the name of the place. A click opens a page where you can read more. They are fetched from Microsoft, change every 15 minutes and are also shown without a connection.
 - **Background:** With several pictures, the program always begins with the first by file name.
 - **Updates:** The program looks for a new version here on GitHub shortly after start and every six hours. If there is one, the button for it is highlighted in the editing view, so daily use is never disturbed. You install it yourself with **Get version** in the editing view. The program then downloads the finished release from GitHub. If Windows will not start the new version, the old one stays. Your shortcuts are not touched.
-- **PIN:** Choose **PIN** in the editing view, and then **Save and lock**. After that, Ctrl+Shift+T and Ctrl+Shift+Q ask for the PIN. **Turn off** always works without it. If you forget it, delete `pin.txt` in `%AppData%\EasyDesktop` and start the program again. It keeps curious fingers out, but is not real security.
+- **PIN:** Choose **PIN** in the editing view, and then **Save and lock**. After that, Ctrl+Shift+T and Ctrl+Shift+Q ask for the PIN. **Turn off the computer** always works without it. If you forget it, delete `pin.txt` in `%AppData%\EasyDesktop` and start the program again. It keeps curious fingers out, but is not real security.
 - **Backup:** The button in the editing view saves everything in one ZIP file, which can also be restored on another PC. It can also bring back an earlier version or open the folder with the files.
 - **Your data** is in `%AppData%\EasyDesktop` and is not sent anywhere.
 

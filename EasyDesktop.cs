@@ -31,14 +31,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.14.0.0")]
-[assembly: AssemblyFileVersion("1.14.0.0")]
+[assembly: AssemblyVersion("1.15.0.0")]
+[assembly: AssemblyFileVersion("1.15.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.14.0";
+        public const string Version = "1.15.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -1499,7 +1499,9 @@ namespace EasyDesktop
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Ui.Box(g, ClientRectangle, 10, Main ? Ui.Accent : over ? Ui.Hover : Ui.Card,
                 over || Focused ? Ui.Accent : Main ? Ui.Accent : Ui.Border, over || Focused ? 2 : 1);
-            TextRenderer.DrawText(g, Text, Font, ClientRectangle, Main ? (Store.Dark ? Color.Black : Color.White) : Ui.Txt,
+            var room = ClientRectangle;
+            if (Symbol == "/s" || Symbol == "/r") room = new Rectangle(Ui.U(52), 0, Width - Ui.U(60), Height);
+            TextRenderer.DrawText(g, Text, Font, room, Main ? (Store.Dark ? Color.Black : Color.White) : Ui.Txt,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
             if (Symbol == "/s" || Symbol == "/r") DrawSymbol(g);
         }
@@ -2167,7 +2169,7 @@ namespace EasyDesktop
             date = new Label { BackColor = Color.Transparent, AutoSize = true, Font = new Font("Segoe UI", 16f), Location = new Point(Ui.U(30), Ui.U(74)) };
             helpBtn = new Btn("?", (s, e) => { using (var d = new HelpDialog()) d.ShowDialog(this); }).NoFocus();
             overBtn = new Btn(L.T("Start over"), (s, e) => StartOver()).NoFocus();
-            offBtn = new Btn(L.T("Turn off"), (s, e) => TurnOff()).NoFocus();
+            offBtn = new Btn(L.T("Turn off the computer"), (s, e) => TurnOff()).NoFocus();
             nextBtn = new Btn(L.T("Next pictures"), (s, e) => { Collage.Next(); Tick(); }).NoFocus();
             doneBtn = new Btn(L.T("Save and lock"), (s, e) => { if (Store.Save(Items)) SetEditing(false); }).NoFocus();
             doneBtn.Main = true;
@@ -2269,7 +2271,7 @@ namespace EasyDesktop
             if (Collage.Page != pictureStep) { pictureStep = Collage.Page; UsePicture(); }
         }
 
-        void ShowOff() { offBtn.Text = L.T(updateReady ? "Update and turn off" : "Turn off"); }
+        void ShowOff() { offBtn.Text = L.T(updateReady ? "Update and turn off the computer" : "Turn off the computer"); }
 
         void PlaceButtons()
         {
@@ -2540,7 +2542,7 @@ namespace EasyDesktop
         {
             bool update = Power.UpdateReady;
             using (var d = new ChoiceDialog(L.T("Turn off the computer"), L.T(update ? "Windows has an update ready" : "What would you like to do?"),
-                new[] { L.T(update ? "Update and turn off" : "Turn off"), L.T(update ? "Update and restart" : "Restart"), L.T("Cancel") }, new[] { "/s", "/r", "" }))
+                new[] { L.T(update ? "Update and turn off the computer" : "Turn off the computer"), L.T(update ? "Update and restart the computer" : "Restart the computer"), L.T("Cancel") }, new[] { "/s", "/r", "" }))
             {
                 if (d.ShowDialog(this) != DialogResult.OK || d.Choice == "") return;
                 try { Power.Off(d.Choice == "/r", update); }
@@ -2807,7 +2809,7 @@ namespace EasyDesktop
     {
         public string Choice;
 
-        public ChoiceDialog(string title, string question, string[] names, string[] values) : base(title, 380, 68 + names.Length * 62)
+        public ChoiceDialog(string title, string question, string[] names, string[] values) : base(title, 440, 68 + names.Length * 62)
         {
             Txt(question, 18);
             for (int i = 0; i < names.Length; i++)
