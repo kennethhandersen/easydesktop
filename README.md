@@ -38,7 +38,7 @@ The program is not signed yet, so Windows may warn about it, and Smart App Contr
 
 Everything is set in the editing view (Ctrl+Shift+T) and saved with **Save and lock**.
 
-- **Top bar: No** lets the background fill the screen. Then you can also place everything freely, and these buttons appear: **Clock** shows or hides the clock, and **Buttons** chooses if the list has **Start over**, **Restart** and **Turn off**. The last two always ask first.
+- **Top bar: No** lets the background fill the screen. Then you can also place everything freely, and **Clock and buttons** chooses if you want the clock and date, **Start over**, **Restart** and **Turn off**. The last two always ask first. The clock is moved like the other blocks.
 - **Move:** Drag the button on a block to place the whole block. It falls into place near the edges, the middle and the other blocks. **Columns** next to it decides how many there are in each row.
 - **Drag an icon** to a place of its own anywhere on the screen, or to the list to make it small. Drag it back to the tiles to make it large again. Favourites opened from one tile can be moved the same way.
 - **Add** is in the menu at the top. A block with nothing in it disappears by itself, and comes back when something new is added.

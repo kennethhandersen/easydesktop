@@ -36,14 +36,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.19.0.0")]
-[assembly: AssemblyFileVersion("1.19.0.0")]
+[assembly: AssemblyVersion("1.19.1.0")]
+[assembly: AssemblyFileVersion("1.19.1.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.19.0";
+        public const string Version = "1.19.1";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -2141,6 +2141,19 @@ namespace EasyDesktop
             return new PointF(x <= 0 ? 0 : at.X >= x - 1 ? 1 : Math.Max(0, at.X / (float)Width), Math.Max(0, Math.Min(1, at.Y / (float)Stage)));
         }
 
+        // If the clock is behind the menu, it gets the first free place beside it
+        public void FindClock(Rectangle menu)
+        {
+            var size = BlockSize(ClockBlock);
+            if (!Block(ClockBlock).IntersectsWith(menu)) return;
+            int from = menu.Y > Height / 2 ? 0 : menu.Bottom, to = menu.Y > Height / 2 ? menu.Y : Stage;
+            var taken = Enumerable.Range(0, Items.Count + Extras.Count).Select(i => i < Items.Count ? Cell(i) : ListCell(i - Items.Count, true)).ToList();
+            for (int y = from; y + size.Height <= to; y += Gap)
+                for (int x = 0; x + size.Width <= Width; x += Gap)
+                    if (!taken.Any(c => c.IntersectsWith(new Rectangle(x, y, size.Width, size.Height)))) { Put(ClockBlock, new Point(x, y)); return; }
+            Put(ClockBlock, new Point((Width - size.Width) / 2, from));
+        }
+
         // Close to an edge, the middle or another block, it falls into place
         static int Snap(int at, int size, int room, IEnumerable<int> starts, IEnumerable<int> ends, out int line)
         {
@@ -2519,7 +2532,7 @@ namespace EasyDesktop
             Ui.PaintBack(g, this);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            if (Has(ClockBlock)) PaintClock(g);
+            if (!Editing && Has(ClockBlock)) PaintClock(g);
             for (int i = 0; i < Extras.Count; i++) ExtraTile(g, Extras[i], ListCell(i, true), !Editing && group == null && over == Items.Count + i);
             for (int i = 0; i < Items.Count; i++)
                 if (!(dragging && i == grabbed)) Tile(g, Items[i], Cell(i), group == null && i == over);
@@ -2546,6 +2559,7 @@ namespace EasyDesktop
             PaintPlace(g);
             if (into >= 0)
                 using (var pen = new Pen(Ui.Accent, U(3))) { var r = Cell(into); r.Inflate(U(5), U(5)); g.DrawRectangle(pen, r); }
+            if (Editing && Has(ClockBlock)) PaintClock(g);       // while editing it lies on top, so it cannot get lost behind a tile
             if (Editing) PaintHandles(g);
             if (group != null) PaintGroup(g);
         }
@@ -2958,7 +2972,7 @@ namespace EasyDesktop
         readonly FlowLayoutPanel tools;
         readonly Label clock, date, hint;
         bool updateReady;       // Windows has an update ready
-        readonly Btn overBtn, nextBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn, addonBtn, barBtn, tidyBtn, menuBtn, clockBtn, extraBtn, screenBtn, addBtn;
+        readonly Btn overBtn, nextBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn, addonBtn, barBtn, tidyBtn, menuBtn, extraBtn, screenBtn, addBtn;
         readonly Timer timer = new Timer { Interval = 1000 }, checkTimer = new Timer { Interval = 5000 }, newsTimer = new Timer { Interval = 10 * 60 * 1000 };
         bool allowClose;
         bool menuDown;          // the menu is at the bottom, so what is at the top can be reached
@@ -3008,13 +3022,23 @@ namespace EasyDesktop
             addonBtn = new Btn(L.T("Add-ons"), (s, e) => PickAddon()).NoFocus();
             barBtn = new Btn("", (s, e) => { Store.TopBar = !Store.TopBar; ShowAll(); }).NoFocus();
             tidyBtn = new Btn("", (s, e) => { Array.Clear(Store.Place, 0, Store.Place.Length); Array.Clear(Store.Columns, 0, Store.Columns.Length); foreach (var i in Items) i.At = null; Store.Screen = Size.Empty; ShowAll(); }).NoFocus();
-            clockBtn = new Btn("", (s, e) => { Store.ShowClock = !Store.ShowClock; ShowAll(); }).NoFocus();
-            extraBtn = new Btn("", (s, e) => { using (var d = new ButtonsDialog()) if (d.ShowDialog(this) == DialogResult.OK) ShowAll(); }).NoFocus();
+            extraBtn = new Btn("", (s, e) =>
+            {
+                bool had = Store.ShowClock;
+                using (var d = new ButtonsDialog()) if (d.ShowDialog(this) != DialogResult.OK) return;
+                ShowAll();
+                if (had || !Store.ShowClock) return;
+                // A clock that has just been turned on must not appear behind the menu
+                var menu = Rectangle.Union(top.Bounds, tools.Bounds);
+                menu.Offset(-scroll.Left - board.Left, -scroll.Top - board.Top);
+                board.FindClock(menu);
+                ShowAll();
+            }).NoFocus();
             addBtn = new Btn("", (s, e) => ShowAdd()).NoFocus();
             screenBtn = new Btn("", (s, e) => { using (var d = new ScreensDialog(Monitors.Number(this))) if (d.ShowDialog(this) == DialogResult.OK) ShowAll(); }).NoFocus();
             menuBtn = new Btn("", (s, e) => { menuDown = !menuDown; ShowAll(); }).NoFocus();
             tools = new BackFlow { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Ui.U(24), Ui.U(4), Ui.U(16), 0), Visible = false };
-            tools.Controls.AddRange(new Control[] { addBtn, menuBtn, sizeBtn, lookBtn, picBtn, langBtn, fullBtn, screenBtn, barBtn, clockBtn, extraBtn, tidyBtn, autoBtn, pinBtn, copyBtn, addonBtn, updateBtn, closeBtn });
+            tools.Controls.AddRange(new Control[] { addBtn, menuBtn, sizeBtn, lookBtn, picBtn, langBtn, fullBtn, screenBtn, barBtn, extraBtn, tidyBtn, autoBtn, pinBtn, copyBtn, addonBtn, updateBtn, closeBtn });
             tools.Controls.Add(hint = new Label
             {
                 BackColor = Color.Transparent, AutoSize = true, Font = new Font("Segoe UI", 11f), Margin = new Padding(Ui.U(6), Ui.U(12), 0, 0),
@@ -3232,9 +3256,8 @@ namespace EasyDesktop
             addBtn.Text = "+ " + L.T("Add");
             screenBtn.Text = L.T("Screens");
             screenBtn.Visible = Monitors.All.Length > 1;
-            clockBtn.Text = L.T(Store.ShowClock ? "Clock: Yes" : "Clock: No");
-            extraBtn.Text = L.T("Buttons");
-            clockBtn.Visible = extraBtn.Visible = !Store.TopBar;
+            extraBtn.Text = L.T("Clock and buttons");
+            extraBtn.Visible = !Store.TopBar;
             menuBtn.Text = L.T(menuDown ? "Menu to the top" : "Menu to the bottom");
             top.Visible = Store.TopBar || board.Editing;
             PlaceMenu();
@@ -4135,19 +4158,20 @@ namespace EasyDesktop
         }
     }
 
-    // Which buttons the list has when there is no top bar
+    // The clock, and which buttons the list has, when there is no top bar
     class ButtonsDialog : Dialog
     {
-        public ButtonsDialog() : base(L.T("Buttons"), 480, 250)
+        public ButtonsDialog() : base(L.T("Clock and buttons"), 480, 286)
         {
-            Txt(L.T("Show these buttons in the list"), 16);
-            var names = new[] { "start", "restart", "off" };
-            var texts = new[] { L.T("Start over"), L.T("Restart the computer"), L.T("Turn off the computer") };
-            var boxes = Enumerable.Range(0, 3).Select(i => new CheckBox { Text = texts[i], AutoSize = true, Checked = Store.HasButton(names[i]), Location = new Point(Ui.U(24), Ui.U(56 + i * 36)) }).ToArray();
+            Txt(L.T("Show on the screen"), 16);
+            var names = new[] { "", "start", "restart", "off" };
+            var texts = new[] { L.T("Clock and date"), L.T("Start over"), L.T("Restart the computer"), L.T("Turn off the computer") };
+            var boxes = names.Select((n, i) => new CheckBox { Text = texts[i], AutoSize = true, Checked = i == 0 ? Store.ShowClock : Store.HasButton(n), Location = new Point(Ui.U(24), Ui.U(56 + i * 36)) }).ToArray();
             Controls.AddRange(boxes);
             Buttons(L.T("OK"), (s, e) =>
             {
-                Store.Buttons = string.Join(",", names.Where((n, i) => boxes[i].Checked).ToArray());
+                Store.ShowClock = boxes[0].Checked;
+                Store.Buttons = string.Join(",", names.Where((n, i) => i > 0 && boxes[i].Checked).ToArray());
                 DialogResult = DialogResult.OK;
             });
         }
