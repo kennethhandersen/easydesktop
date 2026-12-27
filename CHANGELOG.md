@@ -1,0 +1,19 @@
+# What is new
+
+The newest version is first. The text for each version is also shown under [Releases](https://github.com/kennethhandersen/easydesktop/releases).
+
+## 1.20.4
+
+- Tells Windows Update before turning off or restarting with an update. Some updates may still need **Restart now** in Windows Update.
+- If the update cannot be started, the program says so and asks if you want to continue without it.
+
+## 1.17 to 1.20
+
+- **Your own layout:** move the blocks, place each icon freely, use big pictures or small shortcuts, make open columns, and hide the top bar.
+- **Several screens:** choose which one the program is on, and make the others black.
+- **Look:** choose your own colour for markings and buttons.
+- **Add-ons:** save a template and build your own.
+- **Web version:** put your own copy on Cloudflare with one button.
+- Outlook and other slow programs are not opened twice.
+- New icon, and a shortcut on the desktop the first time the program runs.
+- **Before you update to 1.20:** the files with your shortcuts and settings got English names. They are renamed by themselves, but versions before 1.20 cannot read them. With a shared folder, update all the PCs before you save.

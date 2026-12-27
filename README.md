@@ -152,6 +152,10 @@ To follow new versions, fork this repo instead. In Cloudflare, create a Worker f
 - It cannot open Windows programs, close the pages it has opened or turn off the PC. The mail tile opens Gmail.
 - Shortcuts and pictures are kept only in the browser on each device. Take a backup before clearing browser data.
 
+## What is new
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## Licence
 
 [MIT](LICENSE)

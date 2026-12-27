@@ -27,6 +27,7 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 - `.github/workflows/build.yml` builds the exe and makes a release when `Version` is new. Everyone runs that same exe, so Windows can get to know the file; there are no .bat files to build it locally. Every new unsigned version starts from scratch, so collect small changes in one release.
 - The program updates itself (`Updates.Install`) from `releases/download/v{version}/EasyDesktop-{version}.zip`. The name and the contents of the zip must not change.
 - PCs with a version before 1.14 update once more with their old .bat files, which build `EasyDesktop.cs` from `main`. Keep the file name, the icon name and the csc options.
+- Write what is new in `CHANGELOG.md` under `## {version}`: 2-5 short lines for the people who use the program. GitHub shows them with the release, and the build fails without them.
 - The commit message starts with the version. Update `README.md` when something works differently.
 
 ## Icon
