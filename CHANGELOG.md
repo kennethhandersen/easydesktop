@@ -2,6 +2,11 @@
 
 The newest version is first. The text for each version is also shown under [Releases](https://github.com/kennethhandersen/easydesktop/releases).
 
+## 1.21.0
+
+- **Switch background in daily use:** a new button switches between your own pictures and the places around the world. Turn it on under **Background** in the editing view.
+- **Read about the place you see:** a click on the name of the place now opens the Wikipedia article about it, in your language if there is one, otherwise in English.
+
 ## 1.20.5
 
 - The last file with a Danish name, the list of places around the world, is now called `places.txt`. It is renamed by itself.

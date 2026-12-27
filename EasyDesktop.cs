@@ -36,14 +36,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.20.5.0")]
-[assembly: AssemblyFileVersion("1.20.5.0")]
+[assembly: AssemblyVersion("1.21.0.0")]
+[assembly: AssemblyFileVersion("1.21.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.20.5";
+        public const string Version = "1.21.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -435,6 +435,7 @@ namespace EasyDesktop
         internal class Client : WebClient
         {
             public Uri Last;
+            public string Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EasyDesktop";
             protected override WebRequest GetWebRequest(Uri u)
             {
                 var q = base.GetWebRequest(u);
@@ -442,7 +443,7 @@ namespace EasyDesktop
                 var h = q as HttpWebRequest;
                 if (h != null)
                 {
-                    h.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EasyDesktop";
+                    h.UserAgent = Agent;
                     h.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
                 }
                 return q;
@@ -858,6 +859,34 @@ namespace EasyDesktop
             return true;
         }
 
+        // The article about the place in Wikipedia: first in the user's language, then in English. null if there is none.
+        // Looked up only when somebody clicks the name of the place.
+        public static string Story(string title, string language)
+        {
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;     // TLS 1.2
+            string first = title.Split(',')[0].Trim(), own = Words(first).Where(w => !w.StartsWith("national")).OrderByDescending(w => w.Length).FirstOrDefault();
+            if (own == null) return null;
+            var json = new System.Web.Script.Serialization.JavaScriptSerializer();
+            var start = DateTime.UtcNow;
+            foreach (var l in new[] { language, "en" }.Distinct())
+                foreach (var q in new[] { title, first }.Distinct())
+                    try
+                    {
+                        if ((DateTime.UtcNow - start).TotalSeconds > 6) return null;
+                        string text, site = "https://" + l + ".wikipedia.org/";
+                        using (var c = new SiteIcon.Client { Agent = "EasyDesktop/" + Program.Version + " (https://github.com/kennethhandersen/easydesktop)" })
+                            text = Encoding.UTF8.GetString(c.DownloadData(site + "w/api.php?action=query&list=search&format=json&srlimit=5&srprop=&srsearch=" + Uri.EscapeDataString(q)));
+                        // The article must carry the place's own name, otherwise it can be about something nearby
+                        foreach (var hit in (System.Collections.IEnumerable)Get(json.DeserializeObject(text), "query", "search"))
+                            if (Words((string)Get(hit, "title")).Any(w => w == own || (w.Length > 5 && own.StartsWith(w))))
+                                return site + "?curid=" + Get(hit, "pageid");
+                    }
+                    catch { }
+            return null;
+        }
+
+        static IEnumerable<string> Words(string s) { return Regex.Matches(s.ToLowerInvariant(), "[\\p{L}\\p{Nd}]+").Cast<Match>().Select(m => m.Value); }
+
         static object Get(object o, params string[] path)
         {
             foreach (var p in path) o = ((Dictionary<string, object>)o)[p];
@@ -1012,7 +1041,7 @@ namespace EasyDesktop
             catch { }
             try
             {
-                string places = Path.Combine(dir, "Places", "places.txt"), old = Path.Combine(dir, "Places", "steder.txt");     // the name before 1.20.5
+                string places = Path.Combine(dir, "Places", "places.txt"), old = Path.Combine(dir, "Places", "steder.txt");     // the name before 1.21.0
                 if (File.Exists(old) && !File.Exists(places)) File.Move(old, places);
             }
             catch { }
@@ -1116,7 +1145,22 @@ namespace EasyDesktop
 
         public static int TileSize;         // 0 small, 1 medium, 2 large
         public static bool Dark, FullScreen;
-        public static string PictureFolder = "";    // a folder to make collages from
+        public static string PictureFolder = "";    // a folder to make collages from, or the places around the world
+        public static string OwnFolder = "";        // the user's own folder, remembered while the places are the background
+        public static bool SwitchButton;            // a button in daily use that switches between the user's own pictures and the places
+        public static bool Switched;                // it has been pressed. Not saved, so Start over brings back what was chosen.
+
+        // What is shown right now, in the same form as PictureFolder
+        public static string Background { get { return !Switched ? PictureFolder : PictureFolder == Spotlight.Choice ? OwnFolder : Spotlight.Choice; } }
+
+        public static bool HasOwnPictures
+        {
+            get
+            {
+                string own = PictureFolder == Spotlight.Choice ? OwnFolder : PictureFolder;
+                try { return own != "" ? Directory.Exists(own) : PictureNow() != ""; } catch { return false; }
+            }
+        }
         public static string Lang = "";     // empty = same language as Windows
         // Chosen under Look. In settings.txt: covers=1 (wide icons fill the tile), accent=#RRGGBB
         public static bool Covers;
@@ -1222,7 +1266,7 @@ namespace EasyDesktop
         {
             { "stoerrelse", "tile.size" }, { "moerk", "view.dark" }, { "fuldskaerm", "view.full" }, { "sprog", "view.language" }, { "mappe", "view.background" }
         };
-        static readonly string[] Known = { "tile.size", "view.dark", "view.full", "view.language", "view.background", "covers", "accent", "topbar", "monitor", "monitor.black", "layout.screen", "clock", "buttons", "tile.small", "tile.picture", "tile.column", "tile.at",
+        static readonly string[] Known = { "tile.size", "view.dark", "view.full", "view.language", "view.background", "view.own", "view.switch", "covers", "accent", "topbar", "monitor", "monitor.black", "layout.screen", "clock", "buttons", "tile.small", "tile.picture", "tile.column", "tile.at",
             "place.tiles", "place.list", "place.clock", "columns.tiles", "columns.list", "columns.clock" };
 
         // PIN for the editing view and for closing the program: "salt:checksum", empty = none. Kept in its own file, so it is not part of a backup.
@@ -1253,7 +1297,7 @@ namespace EasyDesktop
         public static List<Shortcut> Load()
         {
             lock (found) found.Clear();     // another PC may have renamed the shared folder
-            TileSize = 1; Dark = false; FullScreen = true; Lang = ""; PictureFolder = ""; Covers = false; Accent = ""; Other.Clear();
+            TileSize = 1; Dark = false; FullScreen = true; Lang = ""; PictureFolder = OwnFolder = ""; SwitchButton = Switched = false; Covers = false; Accent = ""; Other.Clear();
             Monitor = 0; BlackScreens = false; Screen = Size.Empty; TopBar = ShowClock = true; Buttons = DefaultButtons; small.Clear(); wide.Clear(); column.Clear(); free.Clear(); Array.Clear(Place, 0, Place.Length); Array.Clear(Columns, 0, Columns.Length);
             try
             {
@@ -1267,6 +1311,8 @@ namespace EasyDesktop
                         if (key == "view.dark") Dark = value == "1";
                         if (key == "view.full") FullScreen = value == "1";
                         if (key == "view.background") PictureFolder = value.Replace("windows:", Spotlight.Choice);     // "windows:" is from 1.8
+                        if (key == "view.own") OwnFolder = value;
+                        if (key == "view.switch") SwitchButton = value == "1";
                         if (key == "view.language") Lang = value;
                         ReadLayout(line);
                         if (line.StartsWith("covers=")) Covers = line.Substring(7).Trim() == "1";
@@ -1355,7 +1401,7 @@ namespace EasyDesktop
                 if (File.Exists(ListFile)) File.Delete(ListFile);
                 File.Move(temp, ListFile);
                 File.WriteAllText(SettingsFile, "tile.size=" + TileSize + "\r\nview.dark=" + (Dark ? "1" : "0") +
-                    "\r\nview.full=" + (FullScreen ? "1" : "0") + "\r\nview.language=" + Lang + "\r\nview.background=" + PictureFolder + "\r\n" +
+                    "\r\nview.full=" + (FullScreen ? "1" : "0") + "\r\nview.language=" + Lang + "\r\nview.background=" + PictureFolder + "\r\n" + (OwnFolder != "" ? "view.own=" + OwnFolder + "\r\n" : "") + (SwitchButton ? "view.switch=1\r\n" : "") +
                     (Covers ? "covers=1\r\n" : "") + (Accent != "" ? "accent=" + Accent + "\r\n" : "") + LayoutLines(list) + string.Concat(Other.Select(o => o + "\r\n")), new UTF8Encoding(false));
                 if (Pin != "") File.WriteAllText(PinFile, Pin); else File.Delete(PinFile);
                 CopyShared();
@@ -2579,7 +2625,14 @@ namespace EasyDesktop
             SmallBox(g, r, hot, false);
             int m = r.Height - U(18);
             var sign = new Rectangle(r.X + U(10), r.Y + U(9), m, m);
-            if (s.Symbol != "") Btn.Sign(g, sign, s.Symbol != "/s", s.Symbol == "/s" ? Color.FromArgb(208, 40, 40) : s.Symbol == "/r" ? Color.FromArgb(40, 120, 220) : Color.FromArgb(95, 105, 120), true);
+            if (s.Symbol == "/p")
+            {
+                // A small picture with a sun and a mountain
+                using (var b = new SolidBrush(Color.FromArgb(70, 150, 215))) g.FillRectangle(b, sign.X, sign.Y + m * 0.1f, m, m * 0.8f);
+                using (var b = new SolidBrush(Color.FromArgb(255, 225, 120))) g.FillEllipse(b, sign.X + m * 0.62f, sign.Y + m * 0.2f, m * 0.22f, m * 0.22f);
+                using (var b = new SolidBrush(Color.FromArgb(50, 110, 70))) g.FillPolygon(b, new[] { new PointF(sign.X, sign.Y + m * 0.9f), new PointF(sign.X + m * 0.4f, sign.Y + m * 0.38f), new PointF(sign.X + m * 0.8f, sign.Y + m * 0.9f) });
+            }
+            else if (s.Symbol != "") Btn.Sign(g, sign, s.Symbol != "/s", s.Symbol == "/s" ? Color.FromArgb(208, 40, 40) : s.Symbol == "/r" ? Color.FromArgb(40, 120, 220) : Color.FromArgb(95, 105, 120), true);
             else
                 using (var b = new SolidBrush(Ui.Accent))
                     g.FillPolygon(b, new[] { new PointF(sign.X + m * 0.25f, sign.Y + m * 0.12f), new PointF(sign.X + m * 0.85f, sign.Y + m * 0.5f), new PointF(sign.X + m * 0.25f, sign.Y + m * 0.88f) });
@@ -2687,6 +2740,34 @@ namespace EasyDesktop
             place = p == null ? null : new Shortcut("web", p.Title, p.Link);
             credit = p == null ? "" : p.Credit;
             Invalidate();
+        }
+
+        // Opens the article about the place. Microsoft's own link is only a search and is used when there is no article.
+        bool seeking;
+        void OpenPlace()
+        {
+            var p = place;
+            if (seeking || IsOpening(p)) return;
+            seeking = true;
+            p.Opened = DateTime.UtcNow;
+            feedback.Start();
+            string language = L.Culture.TwoLetterISOLanguageName;
+            ThreadPool.QueueUserWorkItem(x =>
+            {
+                string page = null;
+                try { page = Spotlight.Story(p.Name, language); } catch { }
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        seeking = false;
+                        p.Opened = DateTime.MinValue;
+                        if (page != null) p.Target = page;
+                        Launch(p);
+                    });
+                }
+                catch (InvalidOperationException) { }
+            });
         }
 
         // At the top right of the picture. Empty when it should not be shown or would cover a tile.
@@ -3079,7 +3160,7 @@ namespace EasyDesktop
                 else if (hit == Hit(down)) Launch(Shown[hit]);
                 return;
             }
-            if (PlaceBox().Contains(at) && PlaceBox().Contains(down)) { Launch(place); return; }
+            if (PlaceBox().Contains(at) && PlaceBox().Contains(down)) { OpenPlace(); return; }
             if (hit < 0 || hit != Hit(down)) return;
             if (!Editing && hit >= Items.Count) { Extras[hit - Items.Count].Run(); return; }
             if (hit == Items.Count) { if (AddClicked != null) AddClicked(); return; }
@@ -3221,7 +3302,7 @@ namespace EasyDesktop
         readonly FlowLayoutPanel tools;
         readonly Label clock, date, hint;
         bool updateReady;       // Windows has an update ready
-        readonly Btn overBtn, nextBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn, addonBtn, barBtn, tidyBtn, menuBtn, extraBtn, screenBtn, addBtn;
+        readonly Btn overBtn, nextBtn, switchBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn, addonBtn, barBtn, tidyBtn, menuBtn, extraBtn, screenBtn, addBtn;
         readonly Timer timer = new Timer { Interval = 1000 }, checkTimer = new Timer { Interval = 5000 }, newsTimer = new Timer { Interval = 10 * 60 * 1000 };
         bool allowClose;
         bool menuDown;          // the menu is at the bottom, so what is at the top can be reached
@@ -3252,11 +3333,12 @@ namespace EasyDesktop
             helpBtn = new Btn("?", (s, e) => { using (var d = new HelpDialog()) d.ShowDialog(this); }).NoFocus();
             overBtn = new Btn(L.T("Start over"), (s, e) => StartOver()).NoFocus();
             offBtn = new Btn(L.T("Turn off the computer"), (s, e) => TurnOff()).NoFocus();
+            switchBtn = new Btn("", (s, e) => SwitchPicture()).NoFocus();
             nextBtn = new Btn(L.T("Next pictures"), (s, e) => { Collage.Next(); Tick(); }).NoFocus();
             doneBtn = new Btn(L.T("Save and lock"), (s, e) => { if (Store.Screen.IsEmpty) Store.Screen = Now; if (Store.Save(Items)) SetEditing(false); }).NoFocus();
             doneBtn.Main = true;
             top = new BackPanel { Dock = DockStyle.Top, Height = Ui.U(116) };
-            top.Controls.AddRange(new Control[] { clock, date, overBtn, offBtn, doneBtn, helpBtn, nextBtn });
+            top.Controls.AddRange(new Control[] { clock, date, overBtn, offBtn, doneBtn, helpBtn, nextBtn, switchBtn });
             top.Resize += (s, e) => PlaceButtons();
 
             sizeBtn = new Btn("", (s, e) => { Store.TileSize = (Store.TileSize + 1) % 3; ShowAll(); }).NoFocus();
@@ -3404,10 +3486,11 @@ namespace EasyDesktop
         static bool Laid { get { return Store.Moved || Store.Columns.Any(c => c > 0); } }
 
         // Without the top bar, its buttons are in the list and the clock is a block
-        void FillExtras(bool next)
+        void FillExtras(bool next, bool change)
         {
             board.Extras.Clear();
             if (Store.TopBar) return;
+            if (change) board.Extras.Add(new Board.Extra { Text = switchBtn.Text, Symbol = "/p", Run = SwitchPicture });
             if (next) board.Extras.Add(new Board.Extra { Text = nextBtn.Text, Symbol = "", Run = () => { Collage.Next(); Tick(); } });
             if (Store.HasButton("start")) board.Extras.Add(new Board.Extra { Text = L.T("Start over"), Symbol = "/o", Run = StartOver });
             if (Store.HasButton("restart")) board.Extras.Add(new Board.Extra { Text = L.T(updateReady ? "Update and restart" : "Restart"), Symbol = "/r", Run = () => TurnOff("/r") });
@@ -3417,13 +3500,17 @@ namespace EasyDesktop
         void PlaceButtons()
         {
             int x = top.Width - Ui.U(24);
-            string folder = Store.PictureFolder;
+            string folder = Store.Background;
+            bool change = Store.SwitchButton && Store.HasOwnPictures;
+            switchBtn.Visible = change;
+            switchBtn.Text = L.T(folder == Spotlight.Choice ? "My pictures" : "Places around the world");
             bool next = folder == Spotlight.Choice ? Spotlight.Now(0) != null : folder != "" && folder != noPictures && Directory.Exists(folder);
             nextBtn.Visible = next;
-            FillExtras(next);
+            FillExtras(next, change);
             board.Invalidate();
-            foreach (var b in board.Editing ? new[] { doneBtn, overBtn, helpBtn, nextBtn } : new[] { offBtn, overBtn, nextBtn })
+            foreach (var b in board.Editing ? new[] { doneBtn, overBtn, helpBtn, nextBtn, switchBtn } : new[] { offBtn, overBtn, nextBtn, switchBtn })
             {
+                if (b == nextBtn && !next) continue;
                 x -= b.Width;
                 b.Location = new Point(x, Ui.U(24));
                 x -= Ui.U(10);
@@ -3505,7 +3592,7 @@ namespace EasyDesktop
             doneBtn.Text = L.T("Save and lock");
             overBtn.Text = L.T(board.Editing ? "Undo all" : L.T("Start over"));
             picBtn.Text = L.T("Background");
-            nextBtn.Text = L.T(Store.PictureFolder == Spotlight.Choice ? "Next picture" : "Next pictures");
+            nextBtn.Text = L.T(Store.Background == Spotlight.Choice ? "Next picture" : "Next pictures");
             copyBtn.Text = L.T("Backup");
             addonBtn.Text = L.T("Add-ons");
             ShowUpdate();
@@ -3585,7 +3672,7 @@ namespace EasyDesktop
         // Returns false if no folder is chosen or it cannot be found (e.g. a USB stick that has been removed).
         bool UseFolder()
         {
-            string folder = Store.PictureFolder;
+            string folder = Store.Background;
             if (folder == "" || folder == Spotlight.Choice || noPictures == folder || !Directory.Exists(folder)) return false;
             if (!IsHandleCreated || WindowState == FormWindowState.Minimized) return true;
             var size = ClientSize;
@@ -3614,13 +3701,14 @@ namespace EasyDesktop
         void UsePicture()
         {
             Spotlight.Place place = null;
-            if (Store.PictureFolder == Spotlight.Choice)
+            if (Store.Background == Spotlight.Choice)
             {
                 place = Spotlight.Now(Collage.Page);
                 Spotlight.Refresh(this, ok =>
                 {
-                    if (Store.PictureFolder != Spotlight.Choice) return;
+                    if (Store.Background != Spotlight.Choice) return;
                     if (ok) UsePicture();
+                    else if (Store.Switched && Spotlight.Now(0) == null) SwitchPicture();       // no connection, so back to the user's own
                     else if (board.Editing && Spotlight.Now(0) == null)
                         MessageBox.Show(this, L.T("The pictures could not be downloaded. The program tries again later by itself."), "EasyDesktop");
                 });
@@ -3638,22 +3726,44 @@ namespace EasyDesktop
             if (IsHandleCreated) FitBoard();
         }
 
+        void SwitchPicture()
+        {
+            Store.Switched = !Store.Switched;
+            if (Store.Background == Spotlight.Choice) Spotlight.RetryNow();
+            noPictures = pictureFile = backKey = "";
+            UsePicture();
+            ShowAll();
+        }
+
         void PickPicture()
         {
             using (var d = new ChoiceDialog(L.T("Background"), L.T("What should the background be?"), 
-                new[] { L.T("Choose one or more pictures"), L.T("Choose a folder of pictures"), L.T("Places around the world"), L.T("Remove my pictures") }, new[] { "choose", "folder", "windows", "remove" }))
+                new[] { L.T("Choose one or more pictures"), L.T("Choose a folder of pictures"), L.T("Places around the world"), L.T("Remove my pictures"), L.T(Store.SwitchButton ? "Button to switch between them: Yes" : "Button to switch between them: No") }, new[] { "choose", "folder", "windows", "remove", "switch" }))
             using (var f = new OpenFileDialog { Title = L.T("Choose one or more pictures"), Multiselect = true, Filter = L.T("Pictures") + "|*.jpg;*.jpeg;*.png;*.bmp" })
                 try
                 {
                     if (d.ShowDialog(this) != DialogResult.OK) return;
                     if (d.Choice == "choose" && f.ShowDialog(this) != DialogResult.OK) return;
+                    if (d.Choice == "switch")
+                    {
+                        if (!Store.SwitchButton && !Store.HasOwnPictures)
+                        {
+                            MessageBox.Show(this, L.T("Choose your own pictures or a folder first."), "EasyDesktop");
+                            return;
+                        }
+                        Store.SwitchButton = !Store.SwitchButton;
+                        if (!Store.SwitchButton && Store.Switched) SwitchPicture(); else ShowAll();
+                        return;
+                    }
                     noPictures = "";
                     if (d.Choice == "folder")
                     {
-                        using (var m = new FolderBrowserDialog { Description = L.T("10 pictures at a time, subfolders included. They change every 15 minutes."), SelectedPath = Store.PictureFolder == Spotlight.Choice ? "" : Store.PictureFolder })
+                        using (var m = new FolderBrowserDialog { Description = L.T("10 pictures at a time, subfolders included. They change every 15 minutes."), SelectedPath = Store.PictureFolder == Spotlight.Choice ? Store.OwnFolder : Store.PictureFolder })
                         {
                             if (m.ShowDialog(this) != DialogResult.OK) return;
                             Store.PictureFolder = m.SelectedPath;
+                            Store.OwnFolder = "";
+                            Store.Switched = false;
                         }
                         UsePicture();
                         ShowAll();
@@ -3662,13 +3772,16 @@ namespace EasyDesktop
                     if (d.Choice == "windows")
                     {
                         Spotlight.RetryNow();
+                        if (Store.PictureFolder != Spotlight.Choice) Store.OwnFolder = Store.PictureFolder;
                         Store.PictureFolder = Spotlight.Choice;
+                        Store.Switched = false;
                         pictureFile = "";
                         UsePicture();
                         ShowAll();
                         return;
                     }
-                    Store.PictureFolder = "";
+                    Store.PictureFolder = Store.OwnFolder = "";
+                    Store.Switched = false;
                     Store.SetPictures(d.Choice == "choose" ? f.FileNames : new string[0]);
                     Store.RestartPictures();
                     pictureFile = "";

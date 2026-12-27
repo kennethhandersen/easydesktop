@@ -3,8 +3,9 @@
 import * as icon from './functions/api/icon.js';
 import * as news from './functions/api/news.js';
 import * as places from './functions/api/places.js';
+import * as story from './functions/api/story.js';
 
-const api = { '/api/icon': icon, '/api/news': news, '/api/places': places };
+const api = { '/api/icon': icon, '/api/news': news, '/api/places': places, '/api/story': story };
 
 export default {
   fetch(request) {

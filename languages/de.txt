@@ -181,3 +181,7 @@ Standard colour => Standardfarbe
 Wide icons, for example of games, fill the tile => Breite Symbole, zum Beispiel von Spielen, füllen die Kachel
 Windows did not turn off or restart. => Windows wurde nicht ausgeschaltet oder neu gestartet.
 The update could not be started. Continue without it? => Das Update konnte nicht gestartet werden. Ohne fortfahren?
+My pictures => Meine Bilder
+Button to switch between them: Yes => Schaltfläche zum Wechseln: Ja
+Button to switch between them: No => Schaltfläche zum Wechseln: Nein
+Choose your own pictures or a folder first. => Wählen Sie zuerst eigene Bilder oder einen Ordner.

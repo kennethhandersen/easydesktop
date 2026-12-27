@@ -68,7 +68,8 @@ The **?** button in the editing view shows help and the version.
 - **Slow programs:** The tile says **Opening…** until something has come in front, so an extra click does not start the program twice. If Outlook is already open, its window comes forward.
 - **Windows updates:** Some updates, for example of drivers, may still need **Restart now** in Windows Update. `update-log.txt` in `%AppData%\EasyDesktop` says how the last attempt went.
 - **Background from a folder:** Choose **Background → Choose a folder of pictures**. The program makes a collage of 10 pictures at a time, subfolders included, and takes the next 10 every 15 minutes, or when you press **Next pictures** at the top. The pictures are shuffled, but all are shown before the first ones return. The pictures stay in the folder, so they are not part of a backup.
-- **Places around the world:** The Windows spotlight pictures with the name of the place. A click opens a page where you can read more. They are fetched from Microsoft, change every 15 minutes and are also shown without a connection.
+- **Places around the world:** The Windows spotlight pictures with the name of the place. A click opens the Wikipedia article about it, in your language if there is one. They are fetched from Microsoft, change every 15 minutes and are also shown without a connection.
+- **Switch background:** Choose **Background → Button to switch between them** to get a button in daily use that switches between your own pictures and the places around the world. **Start over** brings back the one you saved.
 - **Background:** With several pictures, the program always begins with the first by file name.
 - **Updates:** The program looks for a new version here on GitHub shortly after start and every six hours. If there is one, the button for it is highlighted in the editing view, so daily use is never disturbed. You install it yourself with **Get version** in the editing view. The program then downloads the finished release from GitHub. If Windows will not start the new version, the old one stays. Your shortcuts are not touched.
 - **PIN:** Choose **PIN** in the editing view, and then **Save and lock**. After that, Ctrl+Shift+T and Ctrl+Shift+Q ask for the PIN. **Turn off the computer** always works without it. If you forget it, delete `pin.txt` in `%AppData%\EasyDesktop` and start the program again. It keeps curious fingers out, but is not real security.
@@ -110,10 +111,11 @@ Nothing about you or your use is collected. The program goes online only for:
 
 - the logos of the websites you add, fetched from the sites themselves
 - headlines, from the feeds you choose
-- places around the world, from Microsoft, if you choose that background
+- places around the world, from Microsoft, if you choose that background or the button to switch to it
+- the article about a place, from Wikipedia, when you click the name of the place
 - the version number here on GitHub, to see if there is a new version
 
-As with any website, they can see your IP address. The web version fetches logos, headlines and the list of places through its own server.
+As with any website, they can see your IP address. The web version fetches logos, headlines the list of places and the article about a place through its own server.
 
 ## Is it safe?
 

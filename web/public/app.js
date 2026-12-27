@@ -1,7 +1,7 @@
 // EasyDesktop on the web - big shortcuts, locked in daily use. Follows the Windows version (EasyDesktop.cs) and reads the same backup files.
 // The texts are in English and are also the keys to the translations in languages.js.
 'use strict';
-const VERSION = '1.3.0', MAX = 16;
+const VERSION = '1.4.0', MAX = 16;
 const $ = q => document.querySelector(q);
 const el = (tag, o = {}, ...children) => { const e = Object.assign(document.createElement(tag), o); e.append(...children); return e; };
 const button = (text, click, cls = '') => el('button', { type: 'button', textContent: text, onclick: click, className: cls });
@@ -357,7 +357,7 @@ async function collage(b, page, key) {
 function showPlace() {
   const s = $('#place'); s.hidden = !place || editing; if (!place) return;
   s.children[0].textContent = place.title; s.children[1].textContent = T('Click here to read more'); s.children[2].textContent = place.credit;
-  s.onclick = () => openTile({ type: 'web', target: place.link });
+  s.onclick = () => openTile({ type: 'web', target: new URL('api/story?language=' + lang + '&title=' + encodeURIComponent(place.title), location.href).href });
 }
 
 // ---------- backup ----------
