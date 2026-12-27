@@ -21,7 +21,7 @@ A calm full-screen start page for Windows 11 with a few big shortcuts. You decid
 - **Your own background pictures**, changing on the hour
 - **The pictures Windows uses:** the places around the world from Windows spotlight, with the name of the place and a link to read more
 - **A whole folder of pictures**, shown as a collage of 10 at a time
-- **Windows updates:** the button for turning off says **Update and turn off the computer** when Windows has an update ready
+- **Windows updates:** the button for turning off says **Update and turn off the computer** when Windows has an update ready, and asks Windows to install it
 - **Languages:** English, Danish and German
 
 ## Install
@@ -40,7 +40,7 @@ Everything is set in the editing view (Ctrl+Shift+T) and saved with **Save and l
 
 - **Top bar: No** lets the background fill the screen. Then you can also place everything freely, and **Clock and buttons** chooses if you want the clock and date, **Start over**, **Restart** and **Turn off**. The last two always ask first. The clock is moved like the other blocks.
 - **Move:** Drag the button on a block to place the whole block. It falls into place near the edges, the middle and the other blocks. **Columns** next to it decides how many there are in each row.
-- **Drag an icon** to a place of its own anywhere on the screen, or to the list to make it small. Drag it back to the tiles to make it large again. Favourites opened from one tile can be moved the same way.
+- **Drag an icon** to a place of its own anywhere on the screen, or to the list to make it small. Drag it back to the tiles to make it large again. A tile with favourites can be moved the same way.
 - **Add** is in the menu at the top. A block with nothing in it disappears by itself, and comes back when something new is added.
 - **Several columns:** Choose **Add → Favourites together in one tile**, and then **A column that is always open**. The column is moved as one, and you can drop more shortcuts in it.
 - **Look:** Light or dark, your own colour for markings and buttons, and if wide icons, for example of games, fill their tiles.
@@ -65,6 +65,8 @@ The **?** button in the editing view shows help and the version.
 
 - **Favourites:** Choose **Add → Favourites together in one tile**. A click shows them large in the middle of the screen, up to 4 x 4. You can make several, for example News, Sport and Bank.
 - **Icons:** The tile named **Internet** shows the browser's icon, and the mail tile opens the installed Outlook (Gmail if there is none). Other websites fetch their own logo from the site. You can choose another icon with **Edit → Choose icon**, or put for example `internet.png` in a folder called `icons` next to the program.
+- **Slow programs:** The tile says **Opening…** until something has come in front, so an extra click does not start the program twice. If Outlook is already open, its window comes forward.
+- **Windows updates:** Some updates, for example of drivers, may still need **Restart now** in Windows Update. `update-log.txt` in `%AppData%\EasyDesktop` says how the last attempt went.
 - **Background from a folder:** Choose **Background → Choose a folder of pictures**. The program makes a collage of 10 pictures at a time, subfolders included, and takes the next 10 every 15 minutes, or when you press **Next pictures** at the top. The pictures are shuffled, but all are shown before the first ones return. The pictures stay in the folder, so they are not part of a backup.
 - **Places around the world:** The Windows spotlight pictures with the name of the place. A click opens a page where you can read more. They are fetched from Microsoft, change every 15 minutes and are also shown without a connection.
 - **Background:** With several pictures, the program always begins with the first by file name.
@@ -72,7 +74,7 @@ The **?** button in the editing view shows help and the version.
 - **PIN:** Choose **PIN** in the editing view, and then **Save and lock**. After that, Ctrl+Shift+T and Ctrl+Shift+Q ask for the PIN. **Turn off the computer** always works without it. If you forget it, delete `pin.txt` in `%AppData%\EasyDesktop` and start the program again. It keeps curious fingers out, but is not real security.
 - **More than one screen:** With several screens connected, **Screens** in the editing view chooses which one the program is on, and if the others should be black. Other programs can still be used on them. If the chosen screen is not connected, the main screen is used.
 - **Backup:** The button in the editing view saves everything in one ZIP file, which can also be restored on another PC. It can also bring back an earlier version or open the folder with the files.
-- **Your data** is in `%AppData%\EasyDesktop` and is not sent anywhere.
+- **Your data** is in `%AppData%\EasyDesktop` and is not sent anywhere. Before 1.20 the files there had Danish names. They are renamed by themselves, and older backups can still be used, but versions before 1.20 cannot read the new names.
 
 ## Several PCs with the same setup
 
