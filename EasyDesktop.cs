@@ -36,14 +36,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.20.4.0")]
-[assembly: AssemblyFileVersion("1.20.4.0")]
+[assembly: AssemblyVersion("1.20.5.0")]
+[assembly: AssemblyFileVersion("1.20.5.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.20.4";
+        public const string Version = "1.20.5";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -778,7 +778,7 @@ namespace EasyDesktop
         const string Source = "https://fd.api.iris.microsoft.com/v4/api/selection?&placement=88000820&bcnt=4&fmt=json&country={0}&locale={1}";
         const int Keep = 24;
         static string Dir { get { return Store.In(Store.Local, "Places"); } }
-        static readonly string ListFile = Path.Combine(Dir, "steder.txt");
+        static string ListFile { get { return Path.Combine(Dir, "places.txt"); } }
         static DateTime lastTry = DateTime.MinValue;
 
         public class Place { public string File, Title, Credit, Link; }
@@ -1008,6 +1008,12 @@ namespace EasyDesktop
                 string copies = Path.Combine(dir, "Copies");
                 if (Directory.Exists(copies))
                     foreach (var f in Directory.GetFiles(copies, "genveje *.txt")) File.Move(f, Path.Combine(copies, "shortcuts" + Path.GetFileName(f).Substring(7)));
+            }
+            catch { }
+            try
+            {
+                string places = Path.Combine(dir, "Places", "places.txt"), old = Path.Combine(dir, "Places", "steder.txt");     // the name before 1.20.5
+                if (File.Exists(old) && !File.Exists(places)) File.Move(old, places);
             }
             catch { }
             lock (found) found.Clear();

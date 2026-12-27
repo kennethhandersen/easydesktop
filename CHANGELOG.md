@@ -2,6 +2,12 @@
 
 The newest version is first. The text for each version is also shown under [Releases](https://github.com/kennethhandersen/easydesktop/releases).
 
+## 1.20.5
+
+- The last file with a Danish name, the list of places around the world, is now called `places.txt`. It is renamed by itself.
+- The guide has new pictures and explains slow programs and Windows updates better.
+- Every release now says what is new.
+
 ## 1.20.4
 
 - Tells Windows Update before turning off or restarting with an update. Some updates may still need **Restart now** in Windows Update.
