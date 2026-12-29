@@ -51,9 +51,16 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 
 - Windows 11 finishes an update at turn-off only if Windows Update is told first (`Power.TellWindowsUpdate`), as the start menu does. Microsoft has not documented it; the interfaces come from Open-Shell. It cannot be tested without a PC that waits for a restart, so `update-log.txt` in `Store.Local` says how it went the last time.
 
+## Edition for Microsoft Store (`store`)
+
+- The same `EasyDesktop.exe` in an MSIX package, built and tried by `.github/workflows/store.yml`. `StoreApp.Is` tells the program that it runs from the package. Without a package, everything must work exactly as before.
+- In the package, `Store.Local` is the package's `LocalState`, and add-ons lie there too, because the program's own folder is read-only. The Store updates the program, so everything in `Updates` is off, and `Power.TellWindowsUpdate` is never used, because the Store allows only documented ways.
+- "Start with Windows" is Windows' `StartupTask`, called by name. It takes no options, so the shared folder is remembered in `shared-folder.txt`.
+- The name and publisher from Partner Center are repository variables: `STORE_NAME`, `STORE_PUBLISHER` and `STORE_PUBLISHER_NAME`.
+
 ## Shared folder (`--folder`)
 
-- `Store.Dir` is then the shared folder, with the same files as above. `Store.Local` is always `%AppData%\EasyDesktop` and holds what belongs to the PC (logos, places, `Shared copy`).
+- `Store.Dir` is then the shared folder, with the same files as above. `Store.Local` is `%AppData%\EasyDesktop` (not in the Store edition) and holds what belongs to the PC (logos, places, `Shared copy`).
 - Without `--folder`, `covers`, `accent` and add-ons, everything must work exactly as in ordinary use.
 - A shared folder is renamed only when something is saved (`Store.Rename`), never just by starting.
 - If the folder cannot be reached at start, `Store.Offline` is true: `Shared copy` is shown and nothing can be saved.

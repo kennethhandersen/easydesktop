@@ -47,6 +47,7 @@ What would you like to do? => Hvad vil du?
 Windows has an update ready => Windows har en opdatering klar
 Cancel => Fortryd
 It could not be changed.\n\n => Det kunne ikke ændres.\n\n
+It is turned off in Windows. Turn it on under Settings → Apps → Startup. => Det er slået fra i Windows. Slå det til under Indstillinger → Apps → Start.
 Get the newest version now?\n\nThe program closes and opens again. Your shortcuts stay as they are. => Hent den nyeste version nu?\n\nProgrammet lukker og åbner igen. Genvejene bliver, som de er.
 It could not be added.\n\n => Den kunne ikke tilføjes.\n\n
 Add shortcut => Tilføj genvej

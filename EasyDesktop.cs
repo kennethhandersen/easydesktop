@@ -37,14 +37,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.22.0.0")]
-[assembly: AssemblyFileVersion("1.22.0.0")]
+[assembly: AssemblyVersion("1.23.0.0")]
+[assembly: AssemblyFileVersion("1.23.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.22.0";
+        public const string Version = "1.23.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -87,6 +87,76 @@ namespace EasyDesktop
                     }
             }
             catch { }
+        }
+    }
+
+    // The edition from Microsoft Store: the same program in a package (store/AppxManifest.xml). Windows then looks after
+    // updates and signing, the program's own folder cannot be written to, and the data lies in the folder of the package.
+    static class StoreApp
+    {
+        const string Task = "EasyDesktop";      // the TaskId in the manifest
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetCurrentPackageFamilyName(ref int length, StringBuilder name);
+        static readonly string Family = FindFamily();
+        public static bool Is { get { return Family != null; } }
+        public static string Data { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", Family, "LocalState"); } }
+
+        static string FindFamily()
+        {
+            try
+            {
+                int length = 256;
+                var name = new StringBuilder(length);
+                return GetCurrentPackageFamilyName(ref length, name) == 0 ? name.ToString() : null;     // 15700 = not in a package
+            }
+            catch { return null; }
+        }
+
+        // The first time: bring along what the ordinary edition has saved on this PC. It is only copied, never changed.
+        public static void BringAlong(string from)
+        {
+            try
+            {
+                if (Directory.Exists(Data) && Directory.GetFileSystemEntries(Data).Length > 0 || !Directory.Exists(from)) return;
+                foreach (var f in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+                {
+                    string to = Path.Combine(Data, f.Substring(from.Length + 1));
+                    Directory.CreateDirectory(Path.GetDirectoryName(to));
+                    File.Copy(f, to, true);
+                }
+            }
+            catch { }
+        }
+
+        // Start with Windows. A program from the Store must use Windows' own list, which the user can also see in Settings.
+        // Called by name, because the C# compiler in Windows does not know these parts of Windows.
+        public static bool AutoStart
+        {
+            get { var t = StartupTask(); int state = Convert.ToInt32(t.GetType().GetProperty("State").GetValue(t, null)); return state == 2 || state == 4; }
+            set
+            {
+                var t = StartupTask();
+                if (!value) { t.GetType().GetMethod("Disable").Invoke(t, null); return; }
+                int state = Convert.ToInt32(Wait(t.GetType().GetMethod("RequestEnableAsync").Invoke(t, null), Known("StartupTaskState")));
+                if (state != 2 && state != 4) throw new InvalidOperationException(L.T("It is turned off in Windows. Turn it on under Settings → Apps → Startup."));
+            }
+        }
+
+        static Type Known(string name) { return Type.GetType("Windows.ApplicationModel." + name + ", Windows.ApplicationModel, ContentType=WindowsRuntime", true); }
+
+        static object StartupTask()
+        {
+            var type = Known("StartupTask");
+            return Wait(type.GetMethod("GetAsync").Invoke(null, new object[] { Task }), type);
+        }
+
+        static object Wait(object operation, Type result)
+        {
+            var helper = Type.GetType("System.WindowsRuntimeSystemExtensions, System.Runtime.WindowsRuntime, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", true);
+            var asTask = helper.GetMethods().First(m => m.Name == "AsTask" && m.IsGenericMethodDefinition && m.GetGenericArguments().Length == 1
+                && m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType.Name == "IAsyncOperation`1");
+            var task = (System.Threading.Tasks.Task)asTask.MakeGenericMethod(result).Invoke(null, new[] { operation });
+            if (!task.Wait(10000)) throw new TimeoutException();
+            return task.GetType().GetProperty("Result").GetValue(task, null);
         }
     }
 
@@ -915,6 +985,7 @@ namespace EasyDesktop
 
         public static void Check(Control ui, Action done)
         {
+            if (StoreApp.Is) return;        // Microsoft Store does it
             ThreadPool.QueueUserWorkItem(x =>
             {
                 try
@@ -959,6 +1030,7 @@ namespace EasyDesktop
         // Exit code 0 = updated or already the newest, 1 = failed and nothing changed. autoupdate-log.txt says what happened.
         public static int Auto()
         {
+            if (StoreApp.Is) return 1;      // Microsoft Store does it
             string result, work = Path.Combine(Path.GetTempPath(), "EasyDesktop-" + Guid.NewGuid().ToString("N"));
             int code = 0;
             try
@@ -1088,8 +1160,7 @@ namespace EasyDesktop
         }
 
         // What belongs to this PC only. Also the folder for everything else, unless a shared folder is given.
-        public static readonly string Local = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EasyDesktop");
+        public static readonly string Local = FindLocal();
         // A folder that several PCs share, given with --folder. Null in ordinary use.
         public static readonly string Shared = FolderOption();
         // The shared folder could not be reached at start, so the copy on this PC is used and nothing can be changed
@@ -1100,12 +1171,36 @@ namespace EasyDesktop
 
         public static string StartOptions { get { return Shared == null ? "" : " --folder \"" + Shared + "\""; } }
 
+        static string FindLocal()
+        {
+            string ordinary = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EasyDesktop");
+            if (!StoreApp.Is) return ordinary;
+            StoreApp.BringAlong(ordinary);
+            return StoreApp.Data;
+        }
+
         static string FolderOption()
         {
             var args = Environment.GetCommandLineArgs();
             int i = Array.IndexOf(args, "--folder");
             string folder = i > 0 && i + 1 < args.Length ? args[i + 1].Trim().Trim('"').TrimEnd('\\') : "";
+            if (StoreApp.Is) folder = Remember(i > 0, folder);
             return folder == "" ? null : folder;
+        }
+
+        // The edition from the Store is started without options by the start menu and with Windows, so the shared folder
+        // is remembered. --folder "" forgets it again.
+        static string Remember(bool given, string folder)
+        {
+            string file = Path.Combine(Local, "shared-folder.txt");
+            try
+            {
+                if (!given) return File.Exists(file) ? File.ReadAllText(file).Trim() : "";
+                Directory.CreateDirectory(Local);
+                if (folder == "") File.Delete(file); else File.WriteAllText(file, folder);
+            }
+            catch { }
+            return folder;
         }
 
         static string FindDir()
@@ -1166,7 +1261,7 @@ namespace EasyDesktop
             foreach (var s in Shortcut.Flat(list))
             {
                 // On one PC the whole path is right, except from a package or from before the folder was renamed
-                if (Shared == null && !Regex.IsMatch(s.Target, @"^(Genveje|Shortcuts)\\") && !s.Target.StartsWith(Path.Combine(Dir, "Genveje") + "\\", StringComparison.OrdinalIgnoreCase)) continue;
+                if (Shared == null && !StoreApp.Is && !Regex.IsMatch(s.Target, @"^(Genveje|Shortcuts)\\") && !s.Target.StartsWith(Path.Combine(Dir, "Genveje") + "\\", StringComparison.OrdinalIgnoreCase)) continue;
                 var m = Regex.Match(s.Target, @"(^|\\)(Genveje|Shortcuts)\\([^\\]+)$");
                 string file = m.Success ? Path.Combine(In(Dir, "Shortcuts"), m.Groups[3].Value) : "";
                 if (m.Success && File.Exists(file)) s.Target = file;
@@ -1606,6 +1701,7 @@ namespace EasyDesktop
         // The first time the program runs. If the user deletes the shortcut later, it does not come back.
         public static void DesktopShortcut()
         {
+            if (StoreApp.Is) return;        // it is in the start menu
             try
             {
                 string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "EasyDesktop.lnk");
@@ -1627,11 +1723,12 @@ namespace EasyDesktop
         {
             get
             {
-                try { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("EasyDesktop") != null; }
+                try { if (StoreApp.Is) return StoreApp.AutoStart; using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("EasyDesktop") != null; }
                 catch { return false; }
             }
             set
             {
+                if (StoreApp.Is) { StoreApp.AutoStart = value; return; }
                 using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
                     if (value) k.SetValue("EasyDesktop", "\"" + Application.ExecutablePath + "\"" + StartOptions);
                     else k.DeleteValue("EasyDesktop", false);
@@ -1893,6 +1990,7 @@ namespace EasyDesktop
         {
             get
             {
+                if (StoreApp.Is) return false;      // the Store allows only documented ways, and there is none for this
                 if (asked) return true;
                 // The start menu uses this one to show "Update and shut down"
                 try
@@ -3835,6 +3933,7 @@ namespace EasyDesktop
         {
             string v = Updates.Newer;
             helpBtn.Main = updateBtn.Main = v != null;
+            updateBtn.Visible = !StoreApp.Is;
             updateBtn.Text = v != null ? L.T("Get version {0}", v) : L.T("Get new version");
             helpBtn.Invalidate();
             updateBtn.Invalidate();
@@ -4224,7 +4323,7 @@ namespace EasyDesktop
         static readonly List<Addon> all = new List<Addon>();
         public static string Names { get { return string.Concat(all.Select(a => a.GetType().Assembly).Distinct().Select(a => a.GetName()).Select(n => "  ·  " + n.Name + " " + n.Version.ToString(3))); } }
 
-        static readonly string Dir = Path.Combine(Application.StartupPath, "addons");
+        static readonly string Dir = Path.Combine(StoreApp.Is ? Store.Local : Application.StartupPath, "addons");
 
         public static string[] Files()
         {

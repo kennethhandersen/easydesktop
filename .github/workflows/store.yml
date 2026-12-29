@@ -1,0 +1,58 @@
+name: Store package
+
+# Builds the package for Microsoft Store and tries it on Windows. Nothing is published:
+# the package is downloaded from the run and sent in through Partner Center, where Microsoft signs it.
+on:
+  push:
+    branches: [store]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build the package
+        shell: pwsh
+        env:
+          # From Partner Center → Product identity. Not secret. Until they are filled in, the package can only be used for testing.
+          NAME: ${{ vars.STORE_NAME || 'EasyDesktop.Test' }}
+          PUBLISHER: ${{ vars.STORE_PUBLISHER || 'CN=EasyDesktop Test' }}
+          PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME || 'EasyDesktop Test' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build EasyDesktop.csproj -c Release -o out
+          if ($LASTEXITCODE) { exit 1 }
+          $v = (Get-Item out\EasyDesktop.exe).VersionInfo.FileVersion
+          New-Item -ItemType Directory layout | Out-Null
+          Copy-Item out\EasyDesktop.exe, languages, LICENSE, store\Assets layout -Recurse
+          $m = Get-Content store\AppxManifest.xml -Raw -Encoding utf8
+          $m = $m.Replace('@NAME@', $env:NAME).Replace('@PUBLISHER@', $env:PUBLISHER).Replace('@PUBLISHER_NAME@', $env:PUBLISHER_NAME).Replace('@VERSION@', $v)
+          Set-Content layout\AppxManifest.xml $m -Encoding utf8
+          $kit = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1 | ForEach-Object DirectoryName
+          & "$kit\makepri.exe" createconfig /cf priconfig.xml /dq en-US /o
+          if ($LASTEXITCODE) { exit 1 }
+          & "$kit\makepri.exe" new /pr layout /cf priconfig.xml /mn layout\AppxManifest.xml /of layout\resources.pri /o
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory package | Out-Null
+          & "$kit\makeappx.exe" pack /d layout /p package\EasyDesktop-Store.msix /o
+          if ($LASTEXITCODE) { exit 1 }
+          "KIT=$kit" >> $env:GITHUB_ENV
+      - uses: actions/upload-artifact@v6
+        with:
+          name: store-package
+          path: package/*.msix
+          retention-days: 30
+      - name: Try it
+        shell: powershell
+        run: ./store/test.ps1
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: test
+          path: test/*
+          retention-days: 7

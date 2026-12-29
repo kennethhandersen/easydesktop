@@ -47,6 +47,7 @@ What would you like to do? => Was möchten Sie tun?
 Windows has an update ready => Windows hat ein Update bereit
 Cancel => Abbrechen
 It could not be changed.\n\n => Die Einstellung konnte nicht geändert werden.\n\n
+It is turned off in Windows. Turn it on under Settings → Apps → Startup. => Es ist in Windows ausgeschaltet. Schalten Sie es unter Einstellungen → Apps → Autostart ein.
 Get the newest version now?\n\nThe program closes and opens again. Your shortcuts stay as they are. => Jetzt die neueste Version laden?\n\nDas Programm wird geschlossen und neu geöffnet. Ihre Verknüpfungen bleiben erhalten.
 It could not be added.\n\n => Das Element konnte nicht hinzugefügt werden.\n\n
 Add shortcut => Verknüpfung hinzufügen

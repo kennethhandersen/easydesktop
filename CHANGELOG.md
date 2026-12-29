@@ -2,6 +2,12 @@
 
 The newest version is first. The text for each version is also shown under [Releases](https://github.com/kennethhandersen/easydesktop/releases).
 
+## 1.23.0
+
+- Ready for Microsoft Store: the same program can now be packed for the Store, which signs it and looks after updates.
+- The ordinary edition here works exactly as before.
+- There is now a [privacy policy](https://github.com/kennethhandersen/easydesktop/blob/main/PRIVACY.md).
+
 ## 1.22.0
 
 - **Update from a script:** `EasyDesktop.exe --autoupdate` installs the newest version and closes again, without opening the start page. Made for clubs and schools with many PCs.
