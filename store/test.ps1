@@ -12,8 +12,8 @@ New-Item -ItemType Directory "$old\Icons" -Force | Out-Null
 [IO.File]::WriteAllText("$old\settings.txt", "view.language=en`r`nodd line`r`n")
 
 $cert = New-SelfSignedCertificate -Type Custom -Subject $manifest.Package.Identity.Publisher -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
-Export-Certificate $cert "$env:TEMP\t.cer" | Out-Null
-Import-Certificate "$env:TEMP\t.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+Export-Certificate -Cert $cert -FilePath "$env:TEMP\t.cer" | Out-Null
+Import-Certificate -FilePath "$env:TEMP\t.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 Copy-Item package\EasyDesktop-Store.msix "$env:TEMP\signed.msix" -Force
 & "$env:KIT\signtool.exe" sign /fd SHA256 /sha1 $cert.Thumbprint "$env:TEMP\signed.msix"
 if ($LASTEXITCODE) { throw 'signtool' }
