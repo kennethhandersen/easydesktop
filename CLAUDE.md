@@ -56,7 +56,7 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 - The same `EasyDesktop.exe` in an MSIX package, built and tried by `.github/workflows/store.yml`. `StoreApp.Is` tells the program that it runs from the package. Without a package, everything must work exactly as before.
 - In the package, `Store.Local` is the package's `LocalState`, and add-ons lie there too, because the program's own folder is read-only. The Store updates the program, so everything in `Updates` is off, and `Power.TellWindowsUpdate` is never used, because the Store allows only documented ways.
 - "Start with Windows" is Windows' `StartupTask`, called by name. It takes no options, so the shared folder is remembered in `shared-folder.txt`.
-- The name and publisher from Partner Center are repository variables: `STORE_NAME`, `STORE_PUBLISHER` and `STORE_PUBLISHER_NAME`.
+- The name and publisher from Partner Center are in `store.yml` and must match exactly. A fork can use the repository variables `STORE_NAME`, `STORE_PUBLISHER` and `STORE_PUBLISHER_NAME`.
 
 ## Shared folder (`--folder`)
 

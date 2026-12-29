@@ -19,10 +19,10 @@ jobs:
       - name: Build the package
         shell: pwsh
         env:
-          # From Partner Center → Product identity. Not secret. Until they are filled in, the package can only be used for testing.
-          NAME: ${{ vars.STORE_NAME || 'EasyDesktop.Test' }}
-          PUBLISHER: ${{ vars.STORE_PUBLISHER || 'CN=EasyDesktop Test' }}
-          PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME || 'EasyDesktop Test' }}
+          # From Partner Center → Product identity. Not secret. A fork must use its own, as repository variables.
+          NAME: ${{ vars.STORE_NAME || 'EasyDesktop.EasyDesktop' }}
+          PUBLISHER: ${{ vars.STORE_PUBLISHER || 'CN=5F001752-4473-4D44-89F7-119E8B26809F' }}
+          PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME || 'Kenneth Andersen' }}
         run: |
           $ErrorActionPreference = 'Stop'
           dotnet build EasyDesktop.csproj -c Release -o out
