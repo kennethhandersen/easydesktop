@@ -89,6 +89,19 @@ EasyDesktop.exe --folder "\\server\share\easydesktop"
 - Let ordinary users only read the folder, so only you can change it. A PIN helps too.
 - Every PC keeps a copy, which is used if the server cannot be reached. Nothing can be changed meanwhile.
 
+To update a PC from a script or a scheduled task, for example while the disk is unlocked for maintenance:
+
+```
+EasyDesktop.exe --autoupdate
+```
+
+It installs the newest version and closes again, also when nobody is signed in. It needs permission to write in the program's folder. If EasyDesktop is open, it carries on, and the new version is used from the next start. The exit code is 0 when it went well or there was nothing new, and 1 if it failed and the old version was kept. `autoupdate-log.txt` next to the program says what happened. In PowerShell:
+
+```powershell
+$p = Start-Process "C:\EasyDesktop\EasyDesktop.exe" "--autoupdate" -Wait -PassThru
+$p.ExitCode
+```
+
 Before 1.20 some files in the folder had Danish names. The first PC that saves with a newer version renames them, so update all the PCs first.
 
 ## Add-ons

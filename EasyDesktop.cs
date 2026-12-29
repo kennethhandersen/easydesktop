@@ -7,6 +7,7 @@
 //
 // Start options:
 //   --folder "\\server\share\easydesktop"   shortcuts and settings are read from this folder, so several PCs can share them
+//   --autoupdate                            installs the newest version and closes again, without opening. For scripts (see Updates.Auto)
 //
 // Add-ons: .dll files in the folder "addons" next to the program can add more without changing this file (see Addon).
 
@@ -36,14 +37,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.21.0.0")]
-[assembly: AssemblyFileVersion("1.21.0.0")]
+[assembly: AssemblyVersion("1.22.0.0")]
+[assembly: AssemblyFileVersion("1.22.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.21.0";
+        public const string Version = "1.22.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -53,6 +54,8 @@ namespace EasyDesktop
         [STAThread]
         static void Main(string[] args)
         {
+            if (args.Contains(Updates.Test)) return;
+            if (args.Contains("--autoupdate")) { Environment.ExitCode = Updates.Auto(); return; }
             try { SetProcessDPIAware(); } catch { }
             bool first;
             // "one window" in Danish. An update waits for the old version by this name, so it cannot be changed.
@@ -903,7 +906,7 @@ namespace EasyDesktop
     {
         const string Source = "https://raw.githubusercontent.com/kennethhandersen/easydesktop/main/EasyDesktop.cs";
         const string Download = "https://github.com/kennethhandersen/easydesktop/releases/download/v{0}/EasyDesktop-{0}.zip";
-        public const string Restarted = "/updated";
+        public const string Restarted = "/updated", Test = "/test";
         static Version latest;
 
         // The new version, or null if there is none
@@ -943,12 +946,48 @@ namespace EasyDesktop
                 {
                     Look();
                     if (Newer == null) message = L.T("You already have the newest version.");
-                    else { Unpack(Newer, work); Replace(work); }
+                    else { Unpack(Newer, work); Replace(work, () => Process.Start(new ProcessStartInfo(Application.ExecutablePath, Restarted + Store.StartOptions) { UseShellExecute = false, WorkingDirectory = Application.StartupPath })); }
                 }
                 catch (Exception ex) { message = L.T("The new version could not be installed. The one you have stays as it is.\n\n") + ex.Message; }
                 try { if (Directory.Exists(work)) Directory.Delete(work, true); } catch { }
                 try { ui.BeginInvoke((MethodInvoker)delegate { done(message); }); } catch { }
             });
+        }
+
+        // --autoupdate: installs without opening anything, also when nobody is signed in. A program that is already open
+        // carries on, and the new version is used the next time it starts. Shortcuts and settings are not touched.
+        // Exit code 0 = updated or already the newest, 1 = failed and nothing changed. autoupdate-log.txt says what happened.
+        public static int Auto()
+        {
+            string result, work = Path.Combine(Path.GetTempPath(), "EasyDesktop-" + Guid.NewGuid().ToString("N"));
+            int code = 0;
+            try
+            {
+                if (!Look()) throw new InvalidDataException("No version number was found.");
+                if (Newer == null) result = Program.Version + " is the newest version.";
+                else { Unpack(Newer, work); Replace(work, TryNew); result = "Updated from " + Program.Version + " to " + Newer + "."; }
+            }
+            catch (Exception ex) { code = 1; result = "Failed, " + Program.Version + " stays: " + ex.Message; }
+            try { if (Directory.Exists(work)) Directory.Delete(work, true); } catch { }
+            try
+            {
+                string log = Path.Combine(Application.StartupPath, "autoupdate-log.txt");
+                var lines = File.Exists(log) ? File.ReadAllLines(log).ToList() : new List<string>();
+                lines.Add(DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + "  " + result);
+                File.WriteAllLines(log, lines.Skip(lines.Count - 50).ToArray());
+            }
+            catch { }
+            return code;
+        }
+
+        // Fails if Windows will not start the new version. It closes again at once.
+        static void TryNew()
+        {
+            using (var p = Process.Start(new ProcessStartInfo(Application.ExecutablePath, Test) { UseShellExecute = false, WorkingDirectory = Application.StartupPath }))
+            {
+                if (!p.WaitForExit(30000)) { p.Kill(); p.WaitForExit(5000); throw new TimeoutException("The new version did not answer."); }
+                if (p.ExitCode != 0) throw new InvalidOperationException("The new version could not start.");
+            }
         }
 
         static void Unpack(string version, string work)
@@ -969,7 +1008,7 @@ namespace EasyDesktop
         }
 
         // A running program can be renamed but not overwritten. If Windows will not start the new one, the old one is put back.
-        static void Replace(string work)
+        static void Replace(string work, Action start)
         {
             string exe = Application.ExecutablePath, old = exe + ".old";
             File.Delete(old);
@@ -977,7 +1016,7 @@ namespace EasyDesktop
             try
             {
                 File.Copy(Path.Combine(work, "EasyDesktop.exe"), exe);
-                Process.Start(new ProcessStartInfo(exe, Restarted + Store.StartOptions) { UseShellExecute = false, WorkingDirectory = Application.StartupPath });
+                start();
             }
             catch { File.Delete(exe); File.Move(old, exe); throw; }
 

@@ -2,6 +2,11 @@
 
 The newest version is first. The text for each version is also shown under [Releases](https://github.com/kennethhandersen/easydesktop/releases).
 
+## 1.22.0
+
+- **Update from a script:** `EasyDesktop.exe --autoupdate` installs the newest version and closes again, without opening the start page. Made for clubs and schools with many PCs.
+- It gives exit code 0 when it went well and writes what happened in `autoupdate-log.txt` next to the program.
+
 ## 1.21.0
 
 - **Switch background in daily use:** a new button switches between your own pictures and the places around the world. Turn it on under **Background** in the editing view.
