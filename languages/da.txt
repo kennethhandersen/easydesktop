@@ -1,6 +1,5 @@
 # Danish for EasyDesktop. English text on the left, translation on the right. \n is a line break; keep {0}.
 English => Dansk
-The file already exists. => Filen findes allerede.
 It no longer exists. => Den findes ikke længere.
 Outlook is not installed. => Outlook er ikke installeret.
 Mail => Mail

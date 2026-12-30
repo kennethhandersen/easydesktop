@@ -1,6 +1,5 @@
 # German for EasyDesktop. English text on the left, translation on the right. \n is a line break; keep {0}.
 English => Deutsch
-The file already exists. => Die Datei ist bereits vorhanden.
 It no longer exists. => Das Ziel existiert nicht mehr.
 Outlook is not installed. => Outlook ist nicht installiert.
 Mail => E-Mail

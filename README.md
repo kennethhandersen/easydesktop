@@ -68,18 +68,19 @@ The **?** button in the editing view shows help and the version.
 ## Good to know
 
 - **Favourites:** Choose **Add → Favourites together in one tile**. A click shows them large in the middle of the screen, up to 4 x 4. You can make several, for example News, Sport and Bank.
-- **Icons:** The tile named **Internet** shows the browser's icon, and the mail tile opens the installed Outlook (Gmail if there is none). Other websites fetch their own logo from the site. You can choose another icon with **Edit → Choose icon**, or put for example `internet.png` in a folder called `icons` next to the program.
-- **Slow programs:** The tile says **Opening…** until something has come in front, so an extra click does not start the program twice. If Outlook is already open, its window comes forward.
-- **Windows updates:** Some updates, for example of drivers, may still need **Restart now** in Windows Update. `update-log.txt` in `%AppData%\EasyDesktop` says how the last attempt went.
+- **Icons:** The tile named **Internet** shows the browser's icon, and the mail tile opens the installed Outlook (Gmail if there is none). Other websites fetch their own logo from the site. You can choose another icon with **Edit → Choose icon**, or, with the ZIP file, put for example `internet.png` in a folder called `icons` next to the program.
+- **Slow programs:** The tile says **Opening…** until something has come in front, so an extra click does not start the program twice. If a program is already open, its window comes forward instead of a new one.
+- **User and PC name:** The bottom right corner shows who is logged in and the name of the PC. The gear next to it opens the editing view and asks first, or asks for the PIN if there is one. **User and PC name: No** in the editing view hides it all.
+- **Windows updates:** The edition from Microsoft Store turns off the PC in the ordinary way, without the button for updates. With the ZIP file, some updates, for example of drivers, may still need **Restart now** in Windows Update. `update-log.txt` in `%AppData%\EasyDesktop` says how the last attempt went.
 - **Background from a folder:** Choose **Background → Choose a folder of pictures**. The program makes a collage of 10 pictures at a time, subfolders included, and takes the next 10 every 15 minutes, or when you press **Next pictures** at the top. The pictures are shuffled, but all are shown before the first ones return. The pictures stay in the folder, so they are not part of a backup.
 - **Places around the world:** The Windows spotlight pictures with the name of the place. A click opens the Wikipedia article about it, in your language if there is one. They are fetched from Microsoft, change every 15 minutes and are also shown without a connection.
 - **Switch background:** Choose **Background → Button to switch between them** to get a button in daily use that switches between your own pictures and the places around the world. **Start over** brings back the one you saved.
 - **Background:** With several pictures, the program always begins with the first by file name.
-- **Updates:** The program looks for a new version here on GitHub shortly after start and every six hours. If there is one, the button for it is highlighted in the editing view, so daily use is never disturbed. You install it yourself with **Get version** in the editing view. The program then downloads the finished release from GitHub. If Windows will not start the new version, the old one stays. Your shortcuts are not touched.
-- **PIN:** Choose **PIN** in the editing view, and then **Save and lock**. After that, Ctrl+Shift+T and Ctrl+Shift+Q ask for the PIN. **Turn off the computer** always works without it. If you forget it, delete `pin.txt` in `%AppData%\EasyDesktop` and start the program again. It keeps curious fingers out, but is not real security.
+- **Updates:** The edition from Microsoft Store is updated by the Store. With the ZIP file, the program looks for a new version here on GitHub shortly after start and every six hours. If there is one, the button for it is highlighted in the editing view, so daily use is never disturbed. You install it yourself with **Get version** in the editing view. The program then downloads the finished release from GitHub. If Windows will not start the new version, the old one stays. Your shortcuts are not touched.
+- **PIN:** Choose **PIN** in the editing view, and then **Save and lock**. After that, Ctrl+Shift+T and Ctrl+Shift+Q ask for the PIN. **Turn off the computer** always works without it. If you forget it, delete `pin.txt` in the folder with your data and start the program again. It keeps curious fingers out, but is not real security.
 - **More than one screen:** With several screens connected, **Screens** in the editing view chooses which one the program is on, and if the others should be black. Other programs can still be used on them. If the chosen screen is not connected, the main screen is used.
 - **Backup:** The button in the editing view saves everything in one ZIP file, which can also be restored on another PC. It can also bring back an earlier version or open the folder with the files.
-- **Your data** is in `%AppData%\EasyDesktop` and is not sent anywhere. Before 1.20 the files there had Danish names. They are renamed by themselves, and older backups can still be used, but versions before 1.20 cannot read the new names.
+- **Your data** is in `%AppData%\EasyDesktop`, or in the folder of the app if it is from Microsoft Store, and is not sent anywhere. **Backup → Open the folder with the files** shows it. Before 1.20 the files there had Danish names. They are renamed by themselves, and older backups can still be used, but versions before 1.20 cannot read the new names.
 
 ## Several PCs with the same setup
 
@@ -96,7 +97,7 @@ On a PC that is already in use, both are under **Shared folder** in the editing 
 - Every PC keeps a copy, which is used if the server cannot be reached. Nothing can be changed meanwhile. The PC uses the server again by itself when it is back.
 - The folder can also be given when the program is started, for example from a script: `EasyDesktop.exe --folder "\\server\share\easydesktop"`. In the edition with the ZIP file, it then belongs to that shortcut and is not remembered.
 
-To update a PC from a script or a scheduled task, for example while the disk is unlocked for maintenance:
+With the ZIP file, you can update a PC from a script or a scheduled task, for example while the disk is unlocked for maintenance:
 
 ```
 EasyDesktop.exe --autoupdate
@@ -134,24 +135,28 @@ Nothing about you or your use is collected. The program goes online only for:
 - headlines, from the feeds you choose
 - places around the world, from Microsoft, if you choose that background or the button to switch to it
 - the article about a place, from Wikipedia, when you click the name of the place
-- the version number here on GitHub, to see if there is a new version
+- the version number here on GitHub, to see if there is a new version (not in the edition from Microsoft Store)
 
-As with any website, they can see your IP address. The web version fetches logos, headlines the list of places and the article about a place through its own server.
+As with any website, they can see your IP address. The web version fetches logos, headlines, the list of places and the article about a place through its own server.
 
 ## Is it safe?
 
-The program is **not code signed yet**, so Windows cannot show who made it and may warn about it. We are looking for a way to get it signed. Free signing for open source requires a project that is better known, so a star, a review or a mention helps.
+The edition from [Microsoft Store](https://apps.microsoft.com/detail/9NK008GJWC0L) is checked and signed by Microsoft. That is the easiest choice.
 
-Until then, you can check it yourself:
+The program in the ZIP file is **not signed**, so Windows cannot show who made it and may warn about it. You can check it yourself:
 
 - All the source code is in this repo, and the finished program is built from it by [GitHub Actions](https://github.com/kennethhandersen/easydesktop/actions), not on a private PC.
 - Download it only from [Releases](https://github.com/kennethhandersen/easydesktop/releases) here. GitHub shows the SHA-256 checksum of the file there.
 - You can upload the file to [VirusTotal](https://www.virustotal.com), which checks it with many antivirus programs.
 - What the program sends and fetches is described under [Privacy](#privacy).
 
-Do not turn off your antivirus or Smart App Control just to run it. If Windows stops it, use the [web version](#web-version) or wait for a signed release.
+Do not turn off your antivirus or Smart App Control just to run it. If Windows stops it, use the edition from Microsoft Store or the [web version](#web-version).
 
 ## Uninstall
+
+**From Microsoft Store:** Right-click EasyDesktop in the start menu and choose **Uninstall**. Windows removes your shortcuts and settings too, so take a backup first if you want to keep them.
+
+**The ZIP file:**
 
 1. In the editing view, set **Start with Windows** to **No** and choose **Close program**.
 2. Delete the program's folder and the shortcut on the desktop.
