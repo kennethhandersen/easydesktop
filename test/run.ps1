@@ -106,5 +106,67 @@ foreach ($d in 'up122', 'up199') {
     "RESULT $d starts afterwards, exit $($x.ExitCode)"
 }
 Stop-Process $server
+
+# Shared PCs: waiting screen, bringing a program forward, and a question before a tile opens
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public class Mouse {
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern void mouse_event(int f, int x, int y, int d, IntPtr e);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+    public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(200); mouse_event(2, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
+    public static string Front() { var s = new System.Text.StringBuilder(200); GetWindowText(GetForegroundWindow(), s, 200); return s.ToString(); }
+}
+"@
+'using System.Windows.Forms; class P { static void Main() { Application.Run(new Form { Text = "Dummy window", Width = 300, Height = 200, StartPosition = FormStartPosition.Manual, Left = 700, Top = 500 }); } }' | Set-Content Dummy.cs
+& $csc /nologo /target:winexe Dummy.cs
+$dummy = (Resolve-Path Dummy.exe).Path
+$sh = New-Object -ComObject WScript.Shell
+$l = $sh.CreateShortcut("$pwd\Dummy.lnk"); $l.TargetPath = $dummy; $l.Save()
+[IO.File]::WriteAllText("$data\own-account.ps1", 'param($target) [IO.File]::WriteAllText("$env:TEMP\asked.txt", "target=" + $target + " exe=" + [Diagnostics.Process]::GetCurrentProcess().ProcessName)')
+Remove-Item "$env:TEMP\asked.txt" -ErrorAction SilentlyContinue
+[IO.File]::WriteAllLines("$data\shortcuts.txt", @('# EasyDesktop', "file${t}Program${t}$dummy", "file${t}Shortcut${t}$pwd\Dummy.lnk", "file${t}My game${t}$dummy", '# end'))
+$q = 'Which account? ' + [char]0xE6 + [char]0xF8 + [char]0xE5
+[IO.File]::WriteAllLines("$data\settings.txt", @('view.language=da', 'ask=Mail', 'odd line', "ask.My game=$q|Shared account|My own account|own-account.ps1", 'ask.Gone=a|b|c|d.ps1', 'ask.addon=own form'))
+$status = "$env:TEMP\club-status.txt"
+$exe = (Resolve-Path new\EasyDesktop\EasyDesktop.exe).Path
+$ansi = [Text.Encoding]::GetEncoding(1252)
+$word = 'Henter spil ' + [char]0xE6 + [char]0xF8 + [char]0xE5
+
+[IO.File]::WriteAllText($status, 'done'); (Get-Item $status).LastWriteTime = (Get-Date).AddDays(-3)
+$p = Start-Process $exe --wait -PassThru
+Start-Sleep 9; Shot wait-1
+[IO.File]::WriteAllText($status, "10|x`r`n40|$word`r`n", $ansi); Start-Sleep 2; Shot wait-ansi
+[IO.File]::WriteAllText($status, "80|$word", (New-Object Text.UTF8Encoding $false)); Start-Sleep 2; Shot wait-utf8
+"95|$word" > $status; Start-Sleep 2; Shot wait-utf16
+[IO.File]::WriteAllText($status, "done`r`n"); Start-Sleep 2; Shot wait-done
+$p.Refresh(); "RESULT wait: still running=$(-not $p.HasExited)"
+Stop-Process $p -Force; Start-Sleep 1
+[IO.File]::WriteAllText($status, '20|leave'); $p = Start-Process $exe --wait -PassThru; Start-Sleep 8
+[Windows.Forms.SendKeys]::SendWait('^+q'); Start-Sleep 2; Shot wait-left
+$p.Refresh(); "RESULT wait: Ctrl+Shift+Q, program still running=$(-not $p.HasExited)"
+
+function Dummies { @(Get-Process Dummy -ErrorAction SilentlyContinue).Count }
+[Mouse]::Click(275, 243); Start-Sleep 4; "RESULT first click: $(Dummies) running, in front: $([Mouse]::Front())"
+[Mouse]::Click(275, 190); Start-Sleep 4; "RESULT clicked again: $(Dummies) running, in front: $([Mouse]::Front())"
+[Mouse]::Click(515, 190); Start-Sleep 4; "RESULT through a .lnk: $(Dummies) running, in front: $([Mouse]::Front())"
+[Mouse]::Click(757, 190); Start-Sleep 2; Shot ask
+[Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1; "RESULT ask, cancelled: script ran=$(Test-Path $env:TEMP\asked.txt)"
+[Mouse]::Click(757, 190); Start-Sleep 2; [Windows.Forms.SendKeys]::SendWait('{TAB}{ENTER}'); Start-Sleep 6
+"RESULT ask, button 2: $(Get-Content $env:TEMP\asked.txt -ErrorAction SilentlyContinue) (dummies $(Dummies))"
+Get-Process Dummy -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+Start-Sleep 20
+[Mouse]::Click(757, 190); Start-Sleep 2; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 5
+"RESULT ask, button 1: $(Dummies) running"
+Get-Process Dummy -ErrorAction SilentlyContinue | Stop-Process -Force
+
+# Editing: the question is in the dialog, and saving keeps the lines
+$sh.AppActivate($p.Id) | Out-Null
+[Windows.Forms.SendKeys]::SendWait('^+t'); Start-Sleep 3; [Mouse]::Click(675, 505); Start-Sleep 2; Shot edit
+[Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1; [Mouse]::Click(947, 52); Start-Sleep 3; Shot saved
+Get-Content "$data\settings.txt" -Encoding UTF8 | Where-Object { $_ -match 'ask|odd' } | ForEach-Object { "RESULT saved: $_" }
+$p.Refresh(); "RESULT still running=$(-not $p.HasExited)"
+Stop-Process $p -Force -ErrorAction SilentlyContinue
 Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime', 'Application Error' } -MaxEvents 5 -ErrorAction SilentlyContinue | ForEach-Object { "EVENT " + $_.Message }
 exit 0

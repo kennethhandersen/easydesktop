@@ -7,6 +7,7 @@
 //
 // Start options:
 //   --folder "\\server\share\easydesktop"   shortcuts and settings are read from this folder, so several PCs can share them
+//   --wait                                  shows a waiting screen until a start-up script is done (see WaitScreen)
 //   --autoupdate                            installs the newest version and closes again, without opening. For scripts (see Updates.Auto)
 //
 // Add-ons: .dll files in the folder "addons" next to the program can add more without changing this file (see Addon).
@@ -234,6 +235,7 @@ namespace EasyDesktop
         public Image Cover;     // a wide picture that fills the tile; only with the setting "covers"
         public string NewIcon;  // icon chosen in the editing view but not saved yet; "" = back to the default
         public DateTime Opened;
+        public string[] Ask;    // question, button 1, button 2 and the command for button 2 (see Command); null = opens without asking
         public readonly List<Shortcut> Children = new List<Shortcut>();     // only in a group
         public const int MaxChildren = 16;    // 4 x 4
         public bool IsGroup { get { return Kind == "group"; } }
@@ -271,12 +273,14 @@ namespace EasyDesktop
             if (IsOutlook && Outlook.Raise(Target)) return;
             if (Kind == "mail") Outlook.Open();
             else if (Kind == "web") Browser.Open(this);
+            else if (Kind == "app" && Front.RaiseProgram(this)) return;
             else if (Kind == "app" || Target.StartsWith("shell:"))
                 Process.Start("explorer.exe", "\"" + ShellPath + "\"");
             else
             {
                 string near = Store.Near(Target);
                 if (!File.Exists(near) && !Directory.Exists(near)) throw new FileNotFoundException(L.T("It no longer exists."));
+                if (Front.RaiseProgram(this)) return;
                 var i = new ProcessStartInfo(near) { UseShellExecute = true };
                 if (File.Exists(Target)) i.WorkingDirectory = Path.GetDirectoryName(Target);
                 Process.Start(i);
@@ -452,6 +456,36 @@ namespace EasyDesktop
             if (path == null) throw new FileNotFoundException(L.T("Outlook is not installed."));
             if (path == NewPath) Process.Start("explorer.exe", "\"" + path + "\"");
             else Process.Start(new ProcessStartInfo(path, "/recycle") { UseShellExecute = true });    // use the window that is already open
+        }
+    }
+
+    // The second button of a tile that asks first, for example "My own account". It runs a script or a program with the target of the
+    // tile as its only parameter. In settings.txt: ask.<name of the tile>=<question>|<button 1>|<button 2>|<command>
+    static class Command
+    {
+        // question, button 1, button 2, command
+        public static string[] Read(string value)
+        {
+            var part = value.Split(new[] { '|' }, 4).Select(p => p.Trim()).ToArray();
+            return part.Length == 4 && part.All(p => p != "") ? part : null;
+        }
+
+        // Without a full path, the file is next to settings.txt, which is the shared folder with --folder
+        public static string FullPath(string command) { return Path.Combine(Store.Dir, Environment.ExpandEnvironmentVariables(command.Trim('"'))); }
+
+        // A process of its own, so in the edition from Microsoft Store it is not inside the package
+        public static void Run(Shortcut s)
+        {
+            string file = FullPath(s.Ask[3]), target = s.Kind == "file" ? Store.Near(s.Target) : s.Target;
+            if (!File.Exists(file)) throw new FileNotFoundException(L.T("It no longer exists.") + "\n" + file);
+            var i = new ProcessStartInfo(file) { UseShellExecute = false, CreateNoWindow = true };
+            if (file.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
+            {
+                i.FileName = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+                foreach (var a in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", file }) i.ArgumentList.Add(a);
+            }
+            i.ArgumentList.Add(target);
+            using (Process.Start(i)) { }
         }
     }
 
@@ -1351,8 +1385,45 @@ namespace EasyDesktop
                 foreach (var s in list) if (at != null && s.Name == p[2]) s.At = at;
             }
             foreach (var s in list) s.Look = small.Contains(s.Name) ? Shortcut.Small : wide.Contains(s.Name) ? Shortcut.Picture : s.IsGroup && column.Contains(s.Name) ? Shortcut.Column : 0;
+            ReadAsk(list);
             return list;
         }
+
+        // The questions stay among the other lines, so an add-on can still read them, and earlier versions keep them
+        static readonly HashSet<string> asked = new HashSet<string>();
+        static void ReadAsk(List<Shortcut> list)
+        {
+            foreach (var s in Shortcut.Flat(list))
+            {
+                string start = "ask." + Clean(s.Name) + "=", line = Other.FirstOrDefault(o => o.StartsWith(start, StringComparison.OrdinalIgnoreCase));
+                s.Ask = line == null ? null : Command.Read(line.Substring(start.Length));
+                if (s.Ask != null) asked.Add(line);
+            }
+        }
+
+        // Lines that do not belong to a tile are left as they are
+        static void KeepAsk(List<Shortcut> list)
+        {
+            Other.RemoveAll(asked.Contains);
+            asked.Clear();
+            foreach (var s in Shortcut.Flat(list).Where(s => s.Ask != null))
+            {
+                string line = "ask." + Clean(s.Name) + "=" + string.Join("|", s.Ask);
+                if (asked.Add(line)) Other.Add(line);
+            }
+        }
+
+        // The commands in a backup or a package, so the user can say no to them
+        public static string[] CommandsIn(string file)
+        {
+            if (Path.GetExtension(file).ToLowerInvariant() != ".zip") return new string[0];
+            using (var zip = new ZipArchive(File.OpenRead(file), ZipArchiveMode.Read))
+                foreach (var e in zip.Entries.Where(e => NewName(e.FullName) == "settings.txt"))
+                    using (var r = new StreamReader(e.Open(), Encoding.UTF8))
+                        return r.ReadToEnd().Split('\n').Where(IsAsk).Select(l => Command.Read(l.Substring(l.IndexOf('=') + 1))[3]).Distinct().ToArray();
+            return new string[0];
+        }
+        static bool IsAsk(string line) { return line.StartsWith("ask.", StringComparison.OrdinalIgnoreCase) && line.IndexOf('=') > 0 && Command.Read(line.Substring(line.IndexOf('=') + 1)) != null; }
 
         static PointF? ReadPlace(string across, string down)
         {
@@ -1455,7 +1526,7 @@ namespace EasyDesktop
         public static List<Shortcut> Load()
         {
             lock (found) found.Clear();     // another PC may have renamed the shared folder
-            TileSize = 1; Dark = false; FullScreen = true; Lang = ""; PictureFolder = OwnFolder = ""; SwitchButton = Switched = false; Covers = false; Accent = ""; Other.Clear();
+            TileSize = 1; Dark = false; FullScreen = true; Lang = ""; PictureFolder = OwnFolder = ""; SwitchButton = Switched = false; Covers = false; Accent = ""; Other.Clear(); asked.Clear();
             Monitor = 0; BlackScreens = false; Screen = Size.Empty; TopBar = ShowClock = true; Buttons = DefaultButtons; small.Clear(); wide.Clear(); column.Clear(); free.Clear(); Array.Clear(Place, 0, Place.Length); Array.Clear(Columns, 0, Columns.Length);
             try
             {
@@ -1558,6 +1629,7 @@ namespace EasyDesktop
                 File.WriteAllLines(temp, lines.ToArray(), new UTF8Encoding(false));
                 if (File.Exists(ListFile)) File.Delete(ListFile);
                 File.Move(temp, ListFile);
+                KeepAsk(list);
                 File.WriteAllText(SettingsFile, "tile.size=" + TileSize + "\r\nview.dark=" + (Dark ? "1" : "0") +
                     "\r\nview.full=" + (FullScreen ? "1" : "0") + "\r\nview.language=" + Lang + "\r\nview.background=" + PictureFolder + "\r\n" + (OwnFolder != "" ? "view.own=" + OwnFolder + "\r\n" : "") + (SwitchButton ? "view.switch=1\r\n" : "") +
                     (Covers ? "covers=1\r\n" : "") + (Accent != "" ? "accent=" + Accent + "\r\n" : "") + LayoutLines(list) + string.Concat(Other.Select(o => o + "\r\n")), new UTF8Encoding(false));
@@ -1669,7 +1741,7 @@ namespace EasyDesktop
         }
 
         // Restores a backup (zip) or just a list of shortcuts (txt). Returns false if the file is neither.
-        public static bool Restore(string file)
+        public static bool Restore(string file, bool commands)
         {
             if (Shared != null) Rename(Dir);
             bool zipped = Path.GetExtension(file).ToLowerInvariant() == ".zip";
@@ -1715,8 +1787,10 @@ namespace EasyDesktop
                     }
                     File.Delete(OldPicture);
                     string settings = Path.Combine(temp, "settings.txt");
+                    if (File.Exists(settings) && !commands) File.WriteAllLines(settings, File.ReadAllLines(settings, Encoding.UTF8).Where(l => !IsAsk(l)).ToArray(), new UTF8Encoding(false));
                     if (File.Exists(settings)) { File.Copy(settings, SettingsFile, true); Load(); }
                 }
+                ReadAsk(list);
                 return Save(list);
             }
             finally { Directory.Delete(temp, true); }
@@ -1754,7 +1828,7 @@ namespace EasyDesktop
             {
                 if (StoreApp.Is) { StoreApp.AutoStart = value; return; }
                 using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
-                    if (value) k.SetValue("EasyDesktop", "\"" + Application.ExecutablePath + "\"" + StartOptions);
+                    if (value) k.SetValue("EasyDesktop", "\"" + Application.ExecutablePath + "\"" + StartOptions + (WaitScreen.Wanted ? " " + WaitScreen.Option : ""));
                     else k.DeleteValue("EasyDesktop", false);
             }
         }
@@ -1922,6 +1996,75 @@ namespace EasyDesktop
                 return true;
             }
             catch { return false; }
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder name, int size);
+        [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetApplicationUserModelId(IntPtr process, ref int size, StringBuilder id);
+
+        // If the program of the tile is already open with an ordinary window, that window is brought forward. Otherwise false.
+        public static bool RaiseProgram(Shortcut s)
+        {
+            try
+            {
+                string exe = ProgramOf(s);
+                if (exe == null && s.Kind != "app") return false;
+                var found = Windows(true).FirstOrDefault(h => !IsDialog(h) && IsProgram(h, exe, s.Kind == "app" ? s.Target : null));
+                if (found == IntPtr.Zero) return false;
+                if (IsIconic(found)) ShowWindow(found, 9);
+                SetForegroundWindow(found);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        // The .exe file that the tile starts. null if it is something else, or if it is started with options:
+        // then the same program can be used for different things, such as a game in a launcher or a website in a browser.
+        static string ProgramOf(Shortcut s)
+        {
+            string exe = s.Target;
+            if (s.Kind == "app")
+            {
+                dynamic item = ((dynamic)Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"))).NameSpace("shell:AppsFolder").ParseName(s.Target);
+                if (item == null || !string.IsNullOrEmpty(item.ExtendedProperty("System.Link.Arguments") as string)) return null;
+                exe = item.ExtendedProperty("System.Link.TargetParsingPath") as string;
+            }
+            else if (exe.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+            {
+                dynamic link = ((dynamic)Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"))).CreateShortcut(Store.Near(exe));
+                if (!string.IsNullOrEmpty((string)link.Arguments)) return null;
+                exe = link.TargetPath;
+            }
+            // Explorer is always running, because it is also the desktop, and the windows of a browser can be websites from other tiles
+            if (string.IsNullOrEmpty(exe) || !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                || Regex.IsMatch(Path.GetFileName(exe), @"^(explorer|msedge|chrome|firefox|brave|opera|vivaldi)\.exe$", RegexOptions.IgnoreCase)) return null;
+            return Path.GetFullPath(exe);
+        }
+
+        static bool IsDialog(IntPtr h)
+        {
+            var name = new StringBuilder(64);
+            GetClassName(h, name, name.Capacity);
+            return name.ToString() == "#32770";
+        }
+
+        static bool IsProgram(IntPtr h, string exe, string app)
+        {
+            int id;
+            GetWindowThreadProcessId(h, out id);
+            var process = OpenProcess(0x1000, false, id);      // enough to see the name, also for programs run as administrator
+            if (process == IntPtr.Zero) return false;
+            try
+            {
+                int size = 1024;
+                var text = new StringBuilder(size);
+                if (exe != null && QueryFullProcessImageName(process, 0, text, ref size) && string.Equals(text.ToString(), exe, StringComparison.OrdinalIgnoreCase)) return true;
+                size = 1024;
+                return app != null && GetApplicationUserModelId(process, ref size, text) == 0 && string.Equals(text.ToString(), app, StringComparison.OrdinalIgnoreCase);
+            }
+            finally { CloseHandle(process); }
         }
 
         // The user has clicked in EasyDesktop, so nothing more may come in front by itself
@@ -3440,10 +3583,17 @@ namespace EasyDesktop
             try
             {
                 if (Addons.Open(s)) return;
+                bool other = false;
+                if (s.Ask != null)
+                    using (var d = new ChoiceDialog(s.Name, s.Ask[0], new[] { s.Ask[1], s.Ask[2], L.T("Cancel") }, new[] { "1", "2", "" }, true))
+                    {
+                        if (d.ShowDialog(FindForm()) != DialogResult.OK || d.Choice == "") return;
+                        other = d.Choice == "2";
+                    }
                 s.Opened = DateTime.UtcNow;
                 feedback.Start();
                 Front.Follow(FindForm());
-                s.Open();
+                if (other) Command.Run(s); else s.Open();
             }
             catch (Exception ex)
             {
@@ -3579,6 +3729,7 @@ namespace EasyDesktop
             DragEnter += (s, e) => { if (board.Editing && e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
             DragDrop += (s, e) => { if (board.Editing) foreach (var f in (string[])e.Data.GetData(DataFormats.FileDrop)) if (Addons.IsAddon(f)) { AddAddon(f); break; } else AddPath(f); };
             Tick();
+            if (WaitScreen.Wanted && !WaitScreen.IsDone) Load += (s, e) => new WaitScreen(this, () => picture).Show();
             Shown += (s, e) => { Monitors.Cover(this); board.FetchNews(); UsePicture(); Addons.Start(new AddonHost(this, board, () => picture));
                 new Thread(Updates.LoadAll) { IsBackground = true, Priority = ThreadPriority.Lowest }.Start(); };
             SetEditing(isNew);      // the first time there is something to set up; otherwise always locked
@@ -3586,6 +3737,7 @@ namespace EasyDesktop
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
         {
+            if (WaitScreen.Now != null) { WaitScreen.Now.Key(keys); return true; }     // the keys belong to the screen on top
             if (keys == (Keys.Control | Keys.Shift | Keys.T))
             {
                 if (board.Editing) return true;
@@ -4007,7 +4159,7 @@ namespace EasyDesktop
                     {
                         if (f.ShowDialog(this) != DialogResult.OK) return;
                         if (MessageBox.Show(this, L.T("Replace what is here now with the backup?"), "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-                        if (!Store.Restore(f.FileName)) { MessageBox.Show(this, L.T("The file is not a backup from EasyDesktop."), "EasyDesktop"); return; }
+                        if (!Store.Restore(f.FileName, CommandsOk(f.FileName))) { MessageBox.Show(this, L.T("The file is not a backup from EasyDesktop."), "EasyDesktop"); return; }
                         board.Reset(Store.Load());
                         board.FetchNews();
                         Store.RestartPictures();
@@ -4073,6 +4225,14 @@ namespace EasyDesktop
                 catch (Exception ex) { MessageBox.Show(this, L.T("It did not work.") + "\n\n" + ex.Message, "EasyDesktop"); }
         }
 
+        // Tiles that ask first can run a command, so a file from others must not bring one along unnoticed
+        bool CommandsOk(string file)
+        {
+            var all = Store.CommandsIn(file);
+            return all.Length == 0 || MessageBox.Show(this, L.T("Some of the tiles in the file can run a command on this PC:\n\n{0}\n\nKeep the commands? Say yes only if you know them.", string.Join("\n", all)),
+                "EasyDesktop", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+        }
+
         void AddAddon(string file)
         {
             try
@@ -4083,9 +4243,10 @@ namespace EasyDesktop
                 bool setup = Addons.HasSetup(file) && MessageBox.Show(this,
                     L.T("The add-on comes with its own shortcuts and background. Use them instead of yours?\n\nTake a backup first if you want to keep your own background."),
                     "EasyDesktop", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+                bool commands = setup && CommandsOk(file);
                 if (!Store.Save(Items)) return;
                 Addons.Install(file);
-                if (setup) Store.Restore(file);
+                if (setup) Store.Restore(file, commands);
                 Addons.Restart();
                 Quit();
             }
@@ -4586,14 +4747,18 @@ namespace EasyDesktop
 
         public ChoiceDialog(string title, string question, string[] names, string[] values, bool keys = false) : base(title, 440, 68 + names.Length * 62)
         {
-            Txt(question, 18);
+            var text = Txt(question, 18);
+            int line = text.PreferredHeight;
+            text.MaximumSize = new Size(ClientSize.Width - Ui.U(40), 0);
+            int more = Math.Max(0, text.PreferredHeight - line);        // a long question takes more lines
+            ClientSize = new Size(ClientSize.Width, ClientSize.Height + more);
             for (int i = 0; i < names.Length; i++)
             {
                 string value = values[i];
                 var b = new Btn(names[i], (s, e) => { Choice = value; DialogResult = DialogResult.OK; });
                 if (!keys) b.NoFocus();     // otherwise the arrow keys and Enter work too
                 b.Symbol = value;
-                b.SetBounds(Ui.U(20), Ui.U(56 + i * 62), ClientSize.Width - Ui.U(40), Ui.U(54));
+                b.SetBounds(Ui.U(20), Ui.U(56 + i * 62) + more, ClientSize.Width - Ui.U(40), Ui.U(54));
                 Controls.Add(b);
             }
         }
@@ -4666,6 +4831,139 @@ namespace EasyDesktop
                 Store.Covers = covers.Checked;
                 DialogResult = DialogResult.OK;
             });
+        }
+    }
+
+    // --wait: covers everything until a start-up script is done, for example while games are being updated.
+    // The script writes to %TEMP%\club-status.txt: "40|text" moves the bar to 40 % and shows the text, and "done" removes the screen.
+    // Scripts out there use the name of the file and its form, so they must not change.
+    class WaitScreen : Form
+    {
+        public const string Option = "--wait";
+        public static bool Wanted { get { return Environment.GetCommandLineArgs().Contains(Option); } }
+        static string StatusFile { get { return Path.Combine(Path.GetTempPath(), "club-status.txt"); } }
+
+        readonly MainForm main;
+        readonly Func<Image> picture;
+        readonly Timer timer = new Timer { Interval = 400 };
+        Image shown;
+        string text = L.T("Getting the PC ready...");
+        int percent;
+        bool done, asking;
+
+        public WaitScreen(MainForm main, Func<Image> picture)
+        {
+            this.main = main;
+            this.picture = picture;
+            Text = "EasyDesktop";
+            Font = new Font("Segoe UI", 18f);
+            BackColor = Ui.Bg;
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = SystemInformation.VirtualScreen;       // all the screens
+            TopMost = DoubleBuffered = true;
+            timer.Tick += (s, e) => Look();
+            timer.Start();
+            Now = this;
+        }
+
+        public static bool IsDone { get { return Status().Equals("done", StringComparison.OrdinalIgnoreCase); } }
+
+        // The last line in the file. A file from before Windows started is not about this start.
+        static string Status()
+        {
+            try
+            {
+                if (File.GetLastWriteTimeUtc(StatusFile) < DateTime.UtcNow.AddMilliseconds(-Environment.TickCount64)) return "";
+                byte[] all;
+                using (var f = new FileStream(StatusFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var m = new MemoryStream()) { f.CopyTo(m); all = m.ToArray(); }
+                return Decode(all).Split('\r', '\n').Select(l => l.Trim()).LastOrDefault(l => l != "") ?? "";
+            }
+            catch { return ""; }       // not there yet, or being written right now
+        }
+
+        // UTF-8, or the character set of Windows. "Set-Content" and ">" in PowerShell write each their own.
+        static string Decode(byte[] b)
+        {
+            if (b.Length > 1 && b[0] == 0xFF && b[1] == 0xFE) return Encoding.Unicode.GetString(b, 2, b.Length - 2);
+            try { return new UTF8Encoding(false, true).GetString(b).TrimStart('\uFEFF'); }
+            catch (ArgumentException) { return Encoding.GetEncoding(GetACP()).GetString(b); }
+        }
+        [DllImport("kernel32.dll")] static extern int GetACP();
+
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int height, int flags);
+
+        public static WaitScreen Now;       // null = it is not shown
+
+        void Look()
+        {
+            if (asking) return;
+            string line = Status();
+            if (line.Equals("done", StringComparison.OrdinalIgnoreCase)) { Finish(); return; }
+            var m = Regex.Match(line, @"^(\d{1,3})\s*\|(.*)$");
+            int now = m.Success ? Math.Min(100, int.Parse(m.Groups[1].Value)) : percent;
+            string say = m.Success && m.Groups[2].Value.Trim() != "" ? m.Groups[2].Value.Trim() : text;
+            if (now != percent || say != text || shown != picture()) { percent = now; text = say; Invalidate(); }
+            if (Bounds != SystemInformation.VirtualScreen) { Bounds = SystemInformation.VirtualScreen; Invalidate(); }
+            SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13);     // above windows that have opened since, without taking the focus
+        }
+
+        void Finish()
+        {
+            done = true;
+            Now = null;
+            timer.Stop();
+            Close();
+            main.Activate();
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keys)
+        {
+            return Key(keys) || base.ProcessCmdKey(ref msg, keys);
+        }
+
+        public bool Key(Keys keys)
+        {
+            if (keys != (Keys.Control | Keys.Shift | Keys.Q) || asking) return false;
+            asking = true;
+            bool ok = Store.Pin == "";
+            if (!ok) using (var d = new PinDialog(false)) ok = d.ShowDialog(this) == DialogResult.OK;
+            asking = false;
+            if (ok) Finish();
+            return true;
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (e.CloseReason == CloseReason.UserClosing && !done) e.Cancel = true;     // Alt+F4
+            base.OnFormClosing(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            var room = Screen.FromControl(main).Bounds;
+            room.Offset(-Left, -Top);
+            shown = picture();
+            if (shown != null)
+            {
+                g.SetClip(room);
+                float k = Math.Max(room.Width / (float)shown.Width, room.Height / (float)shown.Height);
+                g.DrawImage(shown, room.X + (room.Width - shown.Width * k) / 2, room.Y + (room.Height - shown.Height * k) / 2, shown.Width * k, shown.Height * k);
+                g.ResetClip();
+            }
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            int w = Math.Min(Ui.U(760), room.Width - Ui.U(80)), h = Ui.U(150);
+            var box = new Rectangle(room.X + (room.Width - w) / 2, room.Bottom - h - room.Height / 8, w, h);
+            Ui.Box(g, box, 18, Ui.Card, Ui.Border, 1);
+            var bar = new Rectangle(box.X + Ui.U(32), box.Bottom - Ui.U(50), w - Ui.U(64), Ui.U(18));
+            TextRenderer.DrawText(g, text, Font, new Rectangle(bar.X, box.Y + Ui.U(16), bar.Width, bar.Y - box.Y - Ui.U(22)), Ui.Txt,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            Ui.Box(g, bar, 9, Ui.Bg, Ui.Border, 1);
+            int part = bar.Width * percent / 100;
+            if (part >= bar.Height) Ui.Box(g, new Rectangle(bar.X, bar.Y, part, bar.Height), 9, Ui.Accent, Ui.Accent, 1);
         }
     }
 
@@ -4778,7 +5076,9 @@ namespace EasyDesktop
 
         readonly RadioButton[] looks = new RadioButton[3];
 
-        static int High(Shortcut s, bool look) { return (s.Kind == "web" || s.IsNews ? 250 : 170) + (look && !s.IsNews ? 134 : 0); }
+        string[] ask;
+
+        static int High(Shortcut s, bool look) { return (s.Kind == "web" || s.IsNews ? 250 : 170) + (look && !s.IsNews ? 134 : 0) + (s.IsNews ? 0 : 52); }
 
         // look: it is a tile on the front page, so its look can be chosen
         public EditDialog(Shortcut s, bool look = true) : base(s.Name == "" ? s.IsNews ? L.T("News or sport") : L.T("Add website") : L.T("Edit shortcut"), 640, High(s, look))
@@ -4824,6 +5124,16 @@ namespace EasyDesktop
             pick.Location = new Point(Ui.U(20), ClientSize.Height - pick.Height - Ui.U(16));
             normal.Location = new Point(pick.Right + Ui.U(8), pick.Top);
             Controls.Add(pick);
+            ask = s.Ask;
+            Func<string> state = () => ask == null ? L.T("Ask before it opens: No") : L.T("Ask before it opens: Yes");
+            var question = new Btn(state(), null);
+            question.Click += (o, e) =>
+            {
+                using (var d = new AskDialog(ask)) if (d.ShowDialog(this) == DialogResult.OK) ask = d.Result;
+                question.Text = state();
+            };
+            question.Location = new Point(Ui.U(20), pick.Top - question.Height - Ui.U(10));
+            Controls.Add(question);
             if (OwnIcon.Find(s.Name) != null || !string.IsNullOrEmpty(s.NewIcon)) Controls.Add(normal);
         }
 
@@ -4847,10 +5157,54 @@ namespace EasyDesktop
             // The icon belongs to the name, so it follows when the tile is renamed
             if (icon == null && item.Name != "" && n != item.Name) icon = OwnIcon.Find(item.Name);
             item.NewIcon = icon;
+            item.Ask = ask;
             for (int i = 0; i < 3; i++) if (looks[i] != null && looks[i].Checked) item.Look = i;
             item.Name = n;
             item.Target = target;
             DialogResult = DialogResult.OK;
+        }
+    }
+
+    // The question a tile asks before it opens
+    class AskDialog : Dialog
+    {
+        public string[] Result;     // null = no question
+
+        public AskDialog(string[] ask) : base(L.T("Ask before it opens"), 640, 480)
+        {
+            var names = new[] { L.T("Question"), L.T("Button 1: opens the tile as usual"), L.T("Button 2: runs the command below"), L.T("Command: a script or program. It gets the target of the tile as its parameter.") };
+            var boxes = new TextBox[4];
+            for (int i = 0; i < 4; i++)
+            {
+                Txt(names[i], 14 + i * 82);
+                boxes[i] = Box(ask == null ? "" : ask[i], 42 + i * 82);
+            }
+            Txt(L.T("Empty fields = no question"), 334);
+            Buttons(L.T("OK"), (o, e) =>
+            {
+                // The sign | separates the texts in settings.txt
+                var text = boxes.Select((b, i) => i < 3 ? b.Text.Replace('|', '/').Trim() : b.Text.Trim()).ToArray();
+                if (text.All(t => t == "")) { DialogResult = DialogResult.OK; return; }
+                var empty = boxes.FirstOrDefault(b => b.Text.Trim() == "");
+                if (empty != null) { empty.Focus(); return; }
+                if (!File.Exists(Command.FullPath(text[3])) && MessageBox.Show(this, L.T("The file was not found:\n\n{0}\n\nUse it anyway?", Command.FullPath(text[3])), "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                Result = text;
+                DialogResult = DialogResult.OK;
+            });
+            var find = new Btn(L.T("Choose file"), (o, e) =>
+            {
+                using (var f = new OpenFileDialog { Title = L.T("Choose file"), Filter = L.T("Scripts and programs") + "|*.ps1;*.exe;*.cmd;*.bat" })
+                {
+                    if (f.ShowDialog(this) != DialogResult.OK) return;
+                    string folder = Store.Dir + "\\";
+                    boxes[3].Text = f.FileName.StartsWith(folder, StringComparison.OrdinalIgnoreCase) ? f.FileName.Substring(folder.Length) : f.FileName;
+                }
+            });
+            find.Location = new Point(Ui.U(20), ClientSize.Height - find.Height - Ui.U(16));
+            var none = new Btn(L.T("No question"), (o, e) => { Result = null; DialogResult = DialogResult.OK; });
+            none.Location = new Point(find.Right + Ui.U(8), find.Top);
+            Controls.Add(find);
+            if (ask != null) Controls.Add(none);
         }
     }
 

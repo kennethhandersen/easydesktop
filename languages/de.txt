@@ -187,3 +187,17 @@ My pictures => Meine Bilder
 Button to switch between them: Yes => Schaltfläche zum Wechseln: Ja
 Button to switch between them: No => Schaltfläche zum Wechseln: Nein
 Choose your own pictures or a folder first. => Wählen Sie zuerst eigene Bilder oder einen Ordner.
+Ask before it opens: Yes => Vor dem Öffnen fragen: Ja
+Ask before it opens: No => Vor dem Öffnen fragen: Nein
+Ask before it opens => Vor dem Öffnen fragen
+Question => Frage
+Button 1: opens the tile as usual => Taste 1: öffnet die Kachel wie gewohnt
+Button 2: runs the command below => Taste 2: führt den Befehl unten aus
+Command: a script or program. It gets the target of the tile as its parameter. => Befehl: ein Skript oder Programm. Es erhält das Ziel der Kachel als Parameter.
+Empty fields = no question => Leere Felder = keine Frage
+Scripts and programs => Skripte und Programme
+Choose file => Datei wählen
+No question => Keine Frage
+The file was not found:\n\n{0}\n\nUse it anyway? => Die Datei wurde nicht gefunden:\n\n{0}\n\nTrotzdem verwenden?
+Some of the tiles in the file can run a command on this PC:\n\n{0}\n\nKeep the commands? Say yes only if you know them. => Einige Kacheln in der Datei können auf diesem PC einen Befehl ausführen:\n\n{0}\n\nBefehle behalten? Antworten Sie nur mit Ja, wenn Sie sie kennen.
+Getting the PC ready... => Der PC wird vorbereitet...

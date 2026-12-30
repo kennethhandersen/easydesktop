@@ -187,3 +187,17 @@ My pictures => Mine billeder
 Button to switch between them: Yes => Knap til at skifte imellem dem: Ja
 Button to switch between them: No => Knap til at skifte imellem dem: Nej
 Choose your own pictures or a folder first. => Vælg først dine egne billeder eller en mappe.
+Ask before it opens: Yes => Spørg, før den åbner: Ja
+Ask before it opens: No => Spørg, før den åbner: Nej
+Ask before it opens => Spørg, før den åbner
+Question => Spørgsmål
+Button 1: opens the tile as usual => Knap 1: åbner feltet som normalt
+Button 2: runs the command below => Knap 2: kører kommandoen herunder
+Command: a script or program. It gets the target of the tile as its parameter. => Kommando: et script eller program. Det får feltets mål som parameter.
+Empty fields = no question => Tomme felter = intet spørgsmål
+Scripts and programs => Scripts og programmer
+Choose file => Vælg fil
+No question => Intet spørgsmål
+The file was not found:\n\n{0}\n\nUse it anyway? => Filen blev ikke fundet:\n\n{0}\n\nVil du bruge den alligevel?
+Some of the tiles in the file can run a command on this PC:\n\n{0}\n\nKeep the commands? Say yes only if you know them. => Nogle af felterne i filen kan køre en kommando på denne pc:\n\n{0}\n\nVil du beholde kommandoerne? Sig kun ja, hvis du kender dem.
+Getting the PC ready... => Gør pc'en klar...

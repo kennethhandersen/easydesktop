@@ -67,6 +67,13 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 - If the folder cannot be reached at start, `Store.Offline` is true: `Shared copy` is shown and nothing can be saved.
 - The PCs may be reset at every restart (Deep Freeze), so nothing important may be kept only in `Store.Local`.
 
+## Shared PCs
+
+- `--wait` (`WaitScreen`): the file `%TEMP%\club-status.txt` and its form (`40|text`, `done`) are used by scripts out there and must not change. The option is kept in "Start with Windows", but not when the program restarts itself.
+- `ask.<tile>=<question>|<button 1>|<button 2>|<command>` in `settings.txt` is `Shortcut.Ask`. The lines stay in `Store.Other` too, so add-ons can read them. Add-ons get the click first (`Addons.Open`), then the question comes.
+- A command can only be set in the editing view, and `CommandsOk` asks before a backup or a package brings one along.
+- `Front.RaiseProgram` never raises browsers, explorer or programs started with options.
+
 ## Add-ons (`addons`)
 
 - `AddonTile.Kind` still gives the old names `fil` and `mappe`; `Type` gives them in English.

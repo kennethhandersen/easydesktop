@@ -102,6 +102,21 @@ $p = Start-Process "C:\EasyDesktop\EasyDesktop.exe" "--autoupdate" -Wait -PassTh
 $p.ExitCode
 ```
 
+**A waiting screen at start.** Start the program with `--wait` to cover the screen until a start-up script is done, for example while games are being updated. The script writes to `%TEMP%\club-status.txt` for the same user:
+
+- `40|Updating games` moves the bar to 40 % and shows the text. Only the last line in the file counts.
+- `done` removes the screen. Ctrl+Shift+Q does too, with the PIN if there is one.
+
+Let the script write a line at once when it starts, and always `done` at the end, also when something fails. The screen stays until then.
+
+**Ask before a tile opens.** In the editing view, choose **Edit** on a tile and then **Ask before it opens**. The tile then shows a question with two buttons: the first opens the tile as usual, the second runs a script or program with the target of the tile as its parameter. It is saved in `settings.txt`:
+
+```
+ask.My game=Which account?|Shared account|My own account|own-account.ps1
+```
+
+A file name without a path is looked up next to `settings.txt`, so the script can be in the shared folder. Everybody who can write there can change what the PCs run, so let the others only read it.
+
 Before 1.20 some files in the folder had Danish names. The first PC that saves with a newer version renames them, so update all the PCs first.
 
 ## Add-ons
