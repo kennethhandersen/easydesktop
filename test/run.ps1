@@ -229,3 +229,7 @@ Keys '{TAB}{ENTER}' 3; Shot gear-editing
 Stop-Process $p -Force -ErrorAction SilentlyContinue
 Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime', 'Application Error' } -MaxEvents 5 -ErrorAction SilentlyContinue | ForEach-Object { "EVENT " + $_.Message }
 exit 0
+
+# A program that stops with an error must never look like a test that went well
+$crash = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime'; Level = 2 } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'EasyDesktop\.exe' })
+if ($crash.Count) { throw "EasyDesktop stopped with an error $($crash.Count) times" }

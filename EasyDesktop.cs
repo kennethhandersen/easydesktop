@@ -3856,11 +3856,11 @@ namespace EasyDesktop
             scroll.Scroll += (s, e) => board.Invalidate();
             board.LocationChanged += (s, e) => board.Invalidate();
 
+            Controls.Add(info = new InfoLine { Visible = false });     // before the others, because adding them already lays out the window
+            info.GearClicked += () => OpenEditing(true);
             Controls.Add(scroll);
             Controls.Add(tools);
             Controls.Add(top);
-            Controls.Add(info = new InfoLine { Visible = false });
-            info.GearClicked += () => OpenEditing(true);
 
             // A screen has been connected, removed or changed
             EventHandler changed = (s, e) => { if (IsHandleCreated) BeginInvoke((MethodInvoker)delegate { if (WindowState != FormWindowState.Minimized) ShowAll(); }); };
