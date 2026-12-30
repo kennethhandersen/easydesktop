@@ -73,5 +73,30 @@ Shot shared
 Get-Process EasyDesktop -ErrorAction SilentlyContinue | Stop-Process -Force
 Remove-Item $shared -Recurse -Force
 
+# The command behind a tile that asks first must run outside the package, so it can change the real registry and AppData
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public class Mouse {
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern void mouse_event(int f, int x, int y, int d, IntPtr e);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+    public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(200); mouse_event(2, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
+    public static string Front() { var s = new System.Text.StringBuilder(200); GetWindowText(GetForegroundWindow(), s, 200); return s.ToString(); }
+}
+"@
+Remove-Item "$data\shared-folder.txt" -ErrorAction SilentlyContinue
+Remove-Item HKCU:\Software\EasyDesktopTest -ErrorAction SilentlyContinue
+$tab = "`t"
+[IO.File]::WriteAllLines("$data\shortcuts.txt", @('# EasyDesktop', "web${tab}A${tab}https://example.com", "web${tab}B${tab}https://example.org", "web${tab}Game${tab}https://example.net", '# end'))
+[IO.File]::WriteAllLines("$data\settings.txt", @('view.language=en', 'ask.Game=Which?|One|Two|own.ps1'))
+[IO.File]::WriteAllText("$data\own.ps1", 'param($target) New-Item HKCU:\Software\EasyDesktopTest -Force | Out-Null; Set-ItemProperty HKCU:\Software\EasyDesktopTest target $target; [IO.File]::WriteAllText("$env:APPDATA\easydesktop-test.txt", $target)')
+Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!EasyDesktop"
+Start-Sleep 10
+[Mouse]::Click(757, 190); Start-Sleep 2; [Windows.Forms.SendKeys]::SendWait('{TAB}{ENTER}'); Start-Sleep 8
+Get-Process EasyDesktop -ErrorAction SilentlyContinue | Stop-Process -Force
+Check 'the command changes the real registry' ((Get-ItemProperty HKCU:\Software\EasyDesktopTest -ErrorAction SilentlyContinue).target -eq 'https://example.net')
+Check 'the command changes the real AppData' ((Test-Path "$env:APPDATA\easydesktop-test.txt") -and -not (Test-Path "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)\LocalCache\Roaming\easydesktop-test.txt"))
+
 Check 'the ordinary data is not changed' ((Get-Content "$old\settings.txt" -Raw) -match 'odd line')
 if ($failed) { throw "$failed failed" }

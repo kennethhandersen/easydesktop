@@ -163,7 +163,8 @@ Get-Process Dummy -ErrorAction SilentlyContinue | Stop-Process -Force
 
 # Editing: the question is in the dialog, and saving keeps the lines
 $sh.AppActivate($p.Id) | Out-Null
-[Windows.Forms.SendKeys]::SendWait('^+t'); Start-Sleep 3; [Mouse]::Click(675, 505); Start-Sleep 2; Shot edit
+[Windows.Forms.SendKeys]::SendWait('^+t'); Start-Sleep 3; [Mouse]::Click(579, 500); Start-Sleep 2; Shot edit
+[Mouse]::Click(302, 491); Start-Sleep 2; Shot question; [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
 [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1; [Mouse]::Click(947, 52); Start-Sleep 3; Shot saved
 Get-Content "$data\settings.txt" -Encoding UTF8 | Where-Object { $_ -match 'ask|odd' } | ForEach-Object { "RESULT saved: $_" }
 $p.Refresh(); "RESULT still running=$(-not $p.HasExited)"
