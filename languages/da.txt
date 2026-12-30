@@ -227,3 +227,11 @@ Everybody who can write in the folder can change what the PCs show and run. Let 
 Type the whole address of the folder. => Skriv hele adressen på mappen.
 There is no setup in the folder yet. Choose Set up for several PCs (server) on the first PC. => Der er ingen opsætning i mappen endnu. Vælg Sæt op til flere pc'er (server) på den første pc.
 There is already a setup in the folder. Use it on this PC? => Der er allerede en opsætning i mappen. Vil du bruge den på denne pc?
+standalone => standalone
+server => server
+client => client
+Open the editing view? => Vil du åbne Tilpas?
+User and PC name: Yes => Bruger og pc-navn: Ja
+User and PC name: No => Bruger og pc-navn: Nej
+Make this PC the server => Gør denne pc til server
+Make this PC a client => Gør denne pc til client

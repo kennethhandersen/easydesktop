@@ -90,7 +90,7 @@ public class Mouse {
 Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!EasyDesktop"
 Start-Sleep 18
 $before = (Get-Process EasyDesktop -ErrorAction SilentlyContinue).Id
-foreach ($k in '^+t', '{TAB}{ENTER}', '{ENTER}') { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep 3 }
+foreach ($k in '^+t', '{TAB}{TAB}{ENTER}', '{ENTER}') { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep 3 }
 Start-Sleep 9
 Shot stopped
 $run = Get-Process EasyDesktop -ErrorAction SilentlyContinue

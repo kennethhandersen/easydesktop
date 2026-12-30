@@ -1221,6 +1221,9 @@ namespace EasyDesktop
         public static readonly string Local = FindLocal();
         // The shared folder was given with --folder, so it can only be changed where the program is started
         public static bool FromOptions;
+        // The PC where the shared setup was made. Only a name and the button for the editing view: the others can change it too, if they may write there.
+        public static bool IsServer;
+        public static string Role { get { return L.T(Shared == null ? "standalone" : IsServer ? "server" : "client"); } }
         // A folder that several PCs share, given with --folder or chosen in the program (shared-folder.txt). Null in ordinary use.
         public static readonly string Shared = FolderOption();
         // The shared folder cannot be reached, so the copy on this PC is used and nothing can be changed
@@ -1256,7 +1259,14 @@ namespace EasyDesktop
             string file = Path.Combine(Local, "shared-folder.txt");
             try
             {
-                if (!given) return File.Exists(file) ? File.ReadAllText(file).Trim() : "";
+                var lines = File.Exists(file) ? File.ReadAllLines(file).Select(l => l.Trim()).ToArray() : new string[0];
+                if (!given)
+                {
+                    IsServer = lines.Length > 1 && lines[1] == "server";
+                    return lines.Length > 0 ? lines[0] : "";
+                }
+                IsServer = lines.Length > 1 && lines[1] == "server" && lines[0] == folder;
+                if (IsServer) return folder;
                 Directory.CreateDirectory(Local);
                 if (folder == "") File.Delete(file); else File.WriteAllText(file, folder);
             }
@@ -1265,11 +1275,11 @@ namespace EasyDesktop
         }
 
         // Used from the next start. "" = no shared folder
-        public static void UseFolder(string folder)
+        public static void UseFolder(string folder, bool server)
         {
             string file = Path.Combine(Local, "shared-folder.txt");
             Directory.CreateDirectory(Local);
-            if (folder == "") File.Delete(file); else File.WriteAllText(file, folder);
+            if (folder == "") File.Delete(file); else File.WriteAllText(file, folder + (server ? "\r\nserver" : ""));
         }
 
         public static bool HasSetup(string folder) { return Newest(folder, "shortcuts.txt") != null; }
@@ -1396,6 +1406,7 @@ namespace EasyDesktop
 
         public static int TileSize;         // 0 small, 1 medium, 2 large
         public static bool Dark, FullScreen;
+        public static bool ShowInfo = true;     // who is logged in and the name of the PC, at the bottom right
         public static string PictureFolder = "";    // a folder to make collages from, or the places around the world
         public static string OwnFolder = "";        // the user's own folder, remembered while the places are the background
         public static bool SwitchButton;            // a button in daily use that switches between the user's own pictures and the places
@@ -1501,6 +1512,7 @@ namespace EasyDesktop
             if (key == "topbar") TopBar = value != "0";
             if (key == "buttons") Buttons = value;
             if (key == "clock") ShowClock = value != "0";
+            if (key == "info") ShowInfo = value != "0";
             if (key == "monitor" && int.TryParse(value, out n)) Monitor = Math.Max(0, n);
             if (key == "monitor.black") BlackScreens = value == "1";
             if (key == "layout.screen")
@@ -1534,6 +1546,7 @@ namespace EasyDesktop
             if (!TopBar) lines.Add("topbar=0");
             if (!Screen.IsEmpty && (Moved || !TopBar)) lines.Add("layout.screen=" + Screen.Width + "x" + Screen.Height);
             if (!ShowClock) lines.Add("clock=0");
+            if (!ShowInfo) lines.Add("info=0");
             if (Buttons != DefaultButtons) lines.Add("buttons=" + Buttons);
             for (int i = 0; i < Blocks.Length; i++)
             {
@@ -1554,7 +1567,7 @@ namespace EasyDesktop
         {
             { "stoerrelse", "tile.size" }, { "moerk", "view.dark" }, { "fuldskaerm", "view.full" }, { "sprog", "view.language" }, { "mappe", "view.background" }
         };
-        static readonly string[] Known = { "tile.size", "view.dark", "view.full", "view.language", "view.background", "view.own", "view.switch", "covers", "accent", "topbar", "monitor", "monitor.black", "layout.screen", "clock", "buttons", "tile.small", "tile.picture", "tile.column", "tile.at",
+        static readonly string[] Known = { "tile.size", "view.dark", "view.full", "view.language", "view.background", "view.own", "view.switch", "covers", "accent", "topbar", "monitor", "monitor.black", "layout.screen", "clock", "info", "buttons", "tile.small", "tile.picture", "tile.column", "tile.at",
             "place.tiles", "place.list", "place.clock", "columns.tiles", "columns.list", "columns.clock" };
 
         // PIN for the editing view and for closing the program: "salt:checksum", empty = none. Kept in its own file, so it is not part of a backup.
@@ -1587,7 +1600,7 @@ namespace EasyDesktop
             lock (found) found.Clear();     // another PC may have renamed the shared folder
             Reach();
             TileSize = 1; Dark = false; FullScreen = true; Lang = ""; PictureFolder = OwnFolder = ""; SwitchButton = Switched = false; Covers = false; Accent = ""; Other.Clear(); asked.Clear();
-            Monitor = 0; BlackScreens = false; Screen = Size.Empty; TopBar = ShowClock = true; Buttons = DefaultButtons; small.Clear(); wide.Clear(); column.Clear(); free.Clear(); Array.Clear(Place, 0, Place.Length); Array.Clear(Columns, 0, Columns.Length);
+            ShowInfo = true; Monitor = 0; BlackScreens = false; Screen = Size.Empty; TopBar = ShowClock = true; Buttons = DefaultButtons; small.Clear(); wide.Clear(); column.Clear(); free.Clear(); Array.Clear(Place, 0, Place.Length); Array.Clear(Columns, 0, Columns.Length);
             try
             {
                 if (File.Exists(SettingsFile))
@@ -2003,6 +2016,52 @@ namespace EasyDesktop
         protected override Point ScrollToControl(Control c) { return DisplayRectangle.Location; }
     }
 
+    // Small text at the bottom right: who is logged in, the name of the PC and what it is. The gear opens the editing view.
+    class InfoLine : Control
+    {
+        static readonly Font Icons = new Font("Segoe MDL2 Assets", 11f);
+        bool gear, over;
+        public event Action GearClicked;
+
+        public InfoLine()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+            SetStyle(ControlStyles.Selectable, false);
+            TabStop = false;
+            Font = new Font("Segoe UI", 9f);
+        }
+
+        Rectangle Gear { get { return gear ? new Rectangle(Width - Height, 0, Height, Height) : Rectangle.Empty; } }
+
+        public void Set(string text, bool withGear)
+        {
+            Text = text;
+            gear = withGear;
+            int high = Ui.U(30);
+            Size = new Size(TextRenderer.MeasureText(text, Font).Width + Ui.U(16) + (gear ? high : 0), high);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e) { Hover(Gear.Contains(e.Location)); base.OnMouseMove(e); }
+        protected override void OnMouseLeave(EventArgs e) { Hover(false); base.OnMouseLeave(e); }
+        void Hover(bool on) { if (over == on) return; over = on; Cursor = on ? Cursors.Hand : Cursors.Default; Invalidate(); }
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            base.OnMouseClick(e);
+            if (e.Button == MouseButtons.Left && Gear.Contains(e.Location) && GearClicked != null) GearClicked();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            Ui.PaintBack(g, this);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Ui.Box(g, ClientRectangle, 8, Ui.Card, Ui.Border, 1);
+            const TextFormatFlags middle = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(0, 0, Width - Gear.Width, Height), Ui.Dim, middle);
+            if (gear) TextRenderer.DrawText(g, "\uE713", Icons, Gear, over ? Ui.Accent : Ui.Txt, middle);
+        }
+    }
+
     class BackFlow : FlowLayoutPanel
     {
         public BackFlow() { DoubleBuffered = true; ResizeRedraw = true; }
@@ -2033,6 +2092,7 @@ namespace EasyDesktop
         static HashSet<IntPtr> known;
         static readonly List<IntPtr> waiting = new List<IntPtr>();      // new windows that have not been in front yet
         static IntPtr last;
+        static int inFront;     // how many times in a row the same window has been in front
         static int tries;       // Windows blinks on the taskbar when it says no, so it is not asked again and again
         public static DateTime Appeared;        // when something last came in front of EasyDesktop
 
@@ -2089,19 +2149,46 @@ namespace EasyDesktop
             if (s.Kind == "app")
             {
                 dynamic item = ((dynamic)Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"))).NameSpace("shell:AppsFolder").ParseName(s.Target);
-                if (item == null || !string.IsNullOrEmpty(item.ExtendedProperty("System.Link.Arguments") as string)) return null;
+                if (item == null) return null;
                 exe = item.ExtendedProperty("System.Link.TargetParsingPath") as string;
+                string options = item.ExtendedProperty("System.Link.Arguments") as string;
+                if (!string.IsNullOrEmpty(options)) return Launched(exe, options);
             }
             else if (exe.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
             {
                 dynamic link = ((dynamic)Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"))).CreateShortcut(Store.Near(exe));
-                if (!string.IsNullOrEmpty((string)link.Arguments)) return null;
                 exe = link.TargetPath;
+                if (!string.IsNullOrEmpty((string)link.Arguments)) return Launched(exe, (string)link.Arguments);
             }
             // Explorer is always running, because it is also the desktop, and the windows of a browser can be websites from other tiles
             if (string.IsNullOrEmpty(exe) || !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
                 || Regex.IsMatch(Path.GetFileName(exe), @"^(explorer|msedge|chrome|firefox|brave|opera|vivaldi)\.exe$", RegexOptions.IgnoreCase)) return null;
             return Path.GetFullPath(exe);
+        }
+
+        // Discord and others are started by an updater: Update.exe --processStart Discord.exe. The program itself is in a folder
+        // below with the version in its name, so that part is a *.
+        static string Launched(string exe, string options)
+        {
+            var m = Regex.Match(options, @"^\s*--processStart[ =]+""?([^""\\/ ]+\.exe)""?\s*$", RegexOptions.IgnoreCase);
+            if (!m.Success || string.IsNullOrEmpty(exe) || !Path.GetFileName(exe).Equals("Update.exe", StringComparison.OrdinalIgnoreCase)) return null;
+            return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(exe)), "*", m.Groups[1].Value);
+        }
+
+        static bool IsFile(string path, string exe)
+        {
+            int star = exe.IndexOf('*');
+            return star < 0 ? string.Equals(path, exe, StringComparison.OrdinalIgnoreCase)
+                : path.StartsWith(exe.Substring(0, star), StringComparison.OrdinalIgnoreCase) && path.EndsWith(exe.Substring(star + 1), StringComparison.OrdinalIgnoreCase);
+        }
+
+        // EasyDesktop itself, or the taskbar and the desktop, which Windows can choose when a small start window closes
+        static bool IsFree(IntPtr front, Form form)
+        {
+            if (front == form.Handle || front == IntPtr.Zero) return true;
+            var name = new StringBuilder(64);
+            GetClassName(front, name, name.Capacity);
+            return new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW" }.Contains(name.ToString());
         }
 
         static bool IsDialog(IntPtr h)
@@ -2121,7 +2208,7 @@ namespace EasyDesktop
             {
                 int size = 1024;
                 var text = new StringBuilder(size);
-                if (exe != null && QueryFullProcessImageName(process, 0, text, ref size) && string.Equals(text.ToString(), exe, StringComparison.OrdinalIgnoreCase)) return true;
+                if (exe != null && QueryFullProcessImageName(process, 0, text, ref size) && IsFile(text.ToString(), exe)) return true;
                 size = 1024;
                 return app != null && GetApplicationUserModelId(process, ref size, text) == 0 && string.Equals(text.ToString(), app, StringComparison.OrdinalIgnoreCase);
             }
@@ -2171,10 +2258,11 @@ namespace EasyDesktop
                             // A program can show a small start window first. When that closes, EasyDesktop may get in front of the real one.
                             // So a window is waited for until it has been in front for a moment.
                             var front = GetForegroundWindow();
-                            waiting.RemoveAll(h => !now.Contains(h) || (h == front && h == last));
+                            inFront = front == last ? inFront + 1 : 0;
+                            waiting.RemoveAll(h => !now.Contains(h) || (h == front && inFront >= 5));
                             last = front;
                             if (!form.IsHandleCreated) return;
-                            if (front != form.Handle && front != IntPtr.Zero) Appeared = DateTime.UtcNow;
+                            if (!IsFree(front, form)) Appeared = DateTime.UtcNow;
                             else if (waiting.Count > 0 && ++tries <= 4) SetForegroundWindow(waiting[waiting.Count - 1]);
                         }
                         catch { timer.Stop(); }
@@ -3676,7 +3764,8 @@ namespace EasyDesktop
         readonly FlowLayoutPanel tools;
         readonly Label clock, date, hint;
         bool updateReady;       // Windows has an update ready
-        readonly Btn overBtn, nextBtn, switchBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn, addonBtn, barBtn, tidyBtn, menuBtn, extraBtn, screenBtn, addBtn, shareBtn;
+        readonly Btn overBtn, nextBtn, switchBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn, addonBtn, barBtn, tidyBtn, menuBtn, extraBtn, screenBtn, addBtn, shareBtn, infoBtn;
+        readonly InfoLine info;
         readonly Timer timer = new Timer { Interval = 1000 }, checkTimer = new Timer { Interval = 5000 }, newsTimer = new Timer { Interval = 10 * 60 * 1000 };
         bool allowClose;
         bool menuDown;          // the menu is at the bottom, so what is at the top can be reached
@@ -3719,6 +3808,7 @@ namespace EasyDesktop
             sizeBtn = new Btn("", (s, e) => { Store.TileSize = (Store.TileSize + 1) % 3; ShowAll(); }).NoFocus();
             lookBtn = new Btn("", (s, e) => PickLook()).NoFocus();
             shareBtn = new Btn("", (s, e) => PickShared()).NoFocus();
+            infoBtn = new Btn("", (s, e) => { Store.ShowInfo = !Store.ShowInfo; ShowAll(); }).NoFocus();
             fullBtn = new Btn("", (s, e) => { Store.FullScreen = !Store.FullScreen; ShowAll(); }).NoFocus();
             autoBtn = new Btn("", (s, e) => ToggleAuto()).NoFocus();
             picBtn = new Btn(L.T("Background"), (s, e) => PickPicture()).NoFocus();
@@ -3746,7 +3836,7 @@ namespace EasyDesktop
             screenBtn = new Btn("", (s, e) => { using (var d = new ScreensDialog(Monitors.Number(this))) if (d.ShowDialog(this) == DialogResult.OK) ShowAll(); }).NoFocus();
             menuBtn = new Btn("", (s, e) => { menuDown = !menuDown; ShowAll(); }).NoFocus();
             tools = new BackFlow { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Ui.U(24), Ui.U(4), Ui.U(16), 0), Visible = false };
-            tools.Controls.AddRange(new Control[] { addBtn, menuBtn, sizeBtn, lookBtn, picBtn, langBtn, fullBtn, screenBtn, barBtn, extraBtn, tidyBtn, autoBtn, pinBtn, shareBtn, copyBtn, addonBtn, updateBtn, closeBtn });
+            tools.Controls.AddRange(new Control[] { addBtn, menuBtn, sizeBtn, lookBtn, picBtn, langBtn, fullBtn, screenBtn, barBtn, infoBtn, extraBtn, tidyBtn, autoBtn, pinBtn, shareBtn, copyBtn, addonBtn, updateBtn, closeBtn });
             tools.Controls.Add(hint = new Label
             {
                 BackColor = Color.Transparent, AutoSize = true, Font = new Font("Segoe UI", 11f), Margin = new Padding(Ui.U(6), Ui.U(12), 0, 0),
@@ -3769,6 +3859,8 @@ namespace EasyDesktop
             Controls.Add(scroll);
             Controls.Add(tools);
             Controls.Add(top);
+            Controls.Add(info = new InfoLine { Visible = false });
+            info.GearClicked += () => OpenEditing(true);
 
             // A screen has been connected, removed or changed
             EventHandler changed = (s, e) => { if (IsHandleCreated) BeginInvoke((MethodInvoker)delegate { if (WindowState != FormWindowState.Minimized) ShowAll(); }); };
@@ -3802,14 +3894,33 @@ namespace EasyDesktop
             if (keys == (Keys.Control | Keys.Shift | Keys.T))
             {
                 if (board.Editing) return true;
-                if (Store.Offline && Store.FromOptions) MessageBox.Show(this, L.T("The shared folder cannot be reached.") + "\n\n" + Store.Shared, "EasyDesktop");
-                else if (PinOk()) { if (Store.Offline) PickShared(); else SetEditing(true); }
+                OpenEditing(false);
                 return true;
             }
             if (keys == (Keys.Control | Keys.Shift | Keys.Q)) { if (board.Editing || PinOk()) Quit(); return true; }
             if (keys == Keys.Escape && board.CloseGroup()) return true;
             if (board.Key(keys)) return true;
             return base.ProcessCmdKey(ref msg, keys);
+        }
+
+        // One click must not be enough, so without a PIN the gear asks first
+        void OpenEditing(bool ask)
+        {
+            if (board.Editing) return;
+            if (Store.Offline && Store.FromOptions) { MessageBox.Show(this, L.T("The shared folder cannot be reached.") + "\n\n" + Store.Shared, "EasyDesktop"); return; }
+            if (ask && Store.Pin == "" && MessageBox.Show(this, L.T("Open the editing view?"), "EasyDesktop", MessageBoxButtons.YesNo, MessageBoxIcon.None, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            if (!PinOk()) return;
+            if (Store.Offline) PickShared(); else SetEditing(true);
+        }
+
+        void PlaceInfo()
+        {
+            info.Visible = Store.ShowInfo && !board.Editing;
+            if (!info.Visible) return;
+            info.Set(Environment.UserName + "  \u00B7  " + Environment.MachineName + " (" + Store.Role + ")", Store.Shared == null || Store.IsServer);
+            info.Location = new Point(ClientSize.Width - info.Width - Ui.U(10) - (scroll.AutoScroll ? SystemInformation.VerticalScrollBarWidth : 0), ClientSize.Height - info.Height - Ui.U(10));
+            info.BringToFront();
+            info.Invalidate();
         }
 
         public bool PinOk()
@@ -3852,13 +3963,14 @@ namespace EasyDesktop
             string text = !on ? L.T("Several PCs can use the same setup from a folder on a server.")
                 : (Store.Offline ? L.T("The shared folder cannot be reached.") + "\n" : "") + Store.Shared;
             using (var d = new ChoiceDialog(L.T("Shared folder"), text,
-                on ? new[] { L.T("Choose another folder"), L.T("Stop using the shared folder"), L.T("Cancel") } : new[] { L.T("Connect to a shared folder (client)"), L.T("Set up for several PCs (server)"), L.T("Cancel") },
-                on ? new[] { "client", "stop", "" } : new[] { "client", "server", "" }, true))
+                on ? new[] { L.T("Choose another folder"), L.T(Store.IsServer ? "Make this PC a client" : "Make this PC the server"), L.T("Stop using the shared folder"), L.T("Cancel") } : new[] { L.T("Connect to a shared folder (client)"), L.T("Set up for several PCs (server)"), L.T("Cancel") },
+                on ? new[] { "folder", "role", "stop", "" } : new[] { "client", "server", "" }, true))
             {
                 if (d.ShowDialog(this) != DialogResult.OK || d.Choice == "") return;
-                if (d.Choice != "stop") { UseShared(d.Choice == "server"); return; }
+                if (d.Choice == "role") { SwitchTo(Store.Shared, !Store.IsServer); return; }
+                if (d.Choice != "stop") { UseShared(d.Choice == "server" || (d.Choice == "folder" && Store.IsServer)); return; }
             }
-            if (MessageBox.Show(this, L.T("This PC then uses its own shortcuts again. Nothing in the shared folder is changed."), "EasyDesktop", MessageBoxButtons.OKCancel) == DialogResult.OK) SwitchTo("");
+            if (MessageBox.Show(this, L.T("This PC then uses its own shortcuts again. Nothing in the shared folder is changed."), "EasyDesktop", MessageBoxButtons.OKCancel) == DialogResult.OK) SwitchTo("", false);
         }
 
         void UseShared(bool server)
@@ -3868,14 +3980,14 @@ namespace EasyDesktop
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 if (d.AutoStart && !Store.AutoStart) ToggleAuto();
                 if (d.Copied) MessageBox.Show(this, OtherPcs(d.Folder), "EasyDesktop");
-                SwitchTo(d.Folder);
+                SwitchTo(d.Folder, server);
             }
         }
 
         // The program starts again, because everything is read from the new place
-        void SwitchTo(string folder)
+        void SwitchTo(string folder, bool server)
         {
-            try { Store.UseFolder(folder); Addons.Restart(); Quit(); }
+            try { Store.UseFolder(folder, server); Addons.Restart(); Quit(); }
             catch (Exception ex) { MessageBox.Show(this, L.T("It could not be changed.\n\n") + ex.Message, "EasyDesktop"); }
         }
 
@@ -4063,6 +4175,7 @@ namespace EasyDesktop
             }
             scroll.ResumeLayout(true);
             board.Invalidate();
+            PlaceInfo();
         }
 
         // Show everything again after a change
@@ -4083,6 +4196,7 @@ namespace EasyDesktop
             ShowUpdate();
             closeBtn.Text = L.T("Close program");
             langBtn.Text = L.T("Language: {0}", L.Name);
+            infoBtn.Text = L.T(Store.ShowInfo ? "User and PC name: Yes" : "User and PC name: No");
             barBtn.Text = L.T(Store.TopBar ? "Top bar: Yes" : "Top bar: No");
             tidyBtn.Text = L.T("Standard layout");
             tidyBtn.Visible = Laid;

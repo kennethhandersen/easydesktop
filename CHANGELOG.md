@@ -6,6 +6,8 @@ The newest version is first. The text for each version is also shown under [Rele
 
 - EasyDesktop now runs on .NET 11, which is packed into the program. Nothing has to be installed, but the file is bigger (about 50 MB). It needs a 64-bit Windows 10 or 11.
 - It looks and works as before, and your shortcuts, settings, PIN and add-ons still work.
+- At the bottom right you can see who is logged in, the name of the PC and if it is a server, a client or standalone. A gear opens the editing view, but not on a client. **User and PC name** in the editing view turns it off.
+- Programs with their own updater, such as Discord, come forward when they are already open.
 - On a new PC, the program tells how to open the editing view again and how to close it, the first time you choose **Save and lock**.
 - **Several PCs with the same setup:** a guide makes the setup in a folder on a server the first time the program starts, or later with **Shared folder** in the editing view. On the other PCs you only choose the folder. They keep a copy for when the server cannot be reached, and show changes by themselves.
 - **Shared PCs:** a tile can ask a question before it opens, with a second button that runs a script. `--wait` shows a waiting screen until a start-up script is done.

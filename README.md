@@ -86,6 +86,7 @@ A club, a school or a library can keep the shortcuts in one folder on a server, 
 
 On a PC that is already in use, both are under **Shared folder** in the editing view. **Set up for several PCs (server)** then copies what the PC has saved to the folder. The choice belongs to the Windows user.
 
+- The bottom right corner says if the PC is a **server**, a **client** or **standalone**. Only a client has no gear for the editing view, but Ctrl+Shift+T still works there, so choose a PIN. **Shared folder** can change what the PC is.
 - The other PCs show a change by themselves within a minute, but never while somebody is editing or has a window from the program open.
 - Let ordinary users only read the folder, so only you can change it. A PIN helps too.
 - Every PC keeps a copy, which is used if the server cannot be reached. Nothing can be changed meanwhile. The PC uses the server again by itself when it is back.

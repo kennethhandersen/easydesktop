@@ -227,3 +227,11 @@ Everybody who can write in the folder can change what the PCs show and run. Let 
 Type the whole address of the folder. => Geben Sie die vollständige Adresse des Ordners ein.
 There is no setup in the folder yet. Choose Set up for several PCs (server) on the first PC. => Im Ordner gibt es noch keine Einrichtung. Wählen Sie auf dem ersten PC Für mehrere PCs einrichten (server).
 There is already a setup in the folder. Use it on this PC? => Im Ordner gibt es bereits eine Einrichtung. Auf diesem PC verwenden?
+standalone => standalone
+server => server
+client => client
+Open the editing view? => Bearbeitung öffnen?
+User and PC name: Yes => Benutzer und PC-Name: Ja
+User and PC name: No => Benutzer und PC-Name: Nein
+Make this PC the server => Diesen PC zum Server machen
+Make this PC a client => Diesen PC zum Client machen

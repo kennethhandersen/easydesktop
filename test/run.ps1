@@ -193,6 +193,7 @@ Keys '{ENTER}' 14; Shot server-step1; "RESULT server, started again: in front: $
 Keys '{ENTER}'; "RESULT server, look: in front: $([Mouse]::Front())"; Keys '{ESC}'
 Keys '{TAB}{ENTER}'; "RESULT server, step 3: in front: $([Mouse]::Front())"; Keys '{TAB}{ENTER}'; Shot server-step4; Keys '{ENTER}'
 Shot server-editing; [Mouse]::Click(947, 52); Start-Sleep 3; Shot server-saved; Keys '{ENTER}'
+Shot server-daily; "RESULT server: remembered: $((Get-Content $data\shared-folder.txt) -join '+')"
 "RESULT server: files: $((Get-ChildItem $folder).Name -join ', '), own files: $((Get-ChildItem $data).Name -join ', ')"
 "RESULT start with Windows: $((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -ErrorAction SilentlyContinue).EasyDesktop)"
 Add-Content "$folder\settings.txt" 'view.language=da'
@@ -200,15 +201,31 @@ Add-Content "$folder\settings.txt" 'view.language=da'
 Fresh
 Start-Process $exe; Start-Sleep 9
 Keys '{TAB}{ENTER}'; Keys 'C:\nothing'; Keys '{ENTER}' 3; Shot client-wrong; Keys '^a'; Keys $unc; Keys '{ENTER}' 14
-"RESULT client: in front: $([Mouse]::Front()), folder: $(Get-Content $data\shared-folder.txt), copy: $((Get-ChildItem "$data\Shared copy" -File).Name -join ', ')"; Shot client
+"RESULT client: in front: $([Mouse]::Front()), folder: $((Get-Content $data\shared-folder.txt) -join '+'), copy: $((Get-ChildItem "$data\Shared copy" -File).Name -join ', ')"; Shot client
 [IO.File]::WriteAllLines("$folder\shortcuts.txt", @('# EasyDesktop', "web${t}Changed on the server${t}https://example.com", '# end'))
 Start-Sleep 55; Shot client-changed; "RESULT client shows a change by itself: $((Get-Content "$data\Shared copy\shortcuts.txt" -Raw) -match 'Changed on the server')"
 Get-Process EasyDesktop | Stop-Process -Force; Start-Sleep 2; Rename-Item $folder away
 Start-Process $exe; Start-Sleep 18; Shot client-offline; Keys '^+t'; "RESULT client without the server: in front: $([Mouse]::Front())"; Shot client-offline-menu; Keys '{ESC}'
 Rename-Item C:\away club; Start-Sleep 55; Keys '^+t' 3; Shot client-back; "RESULT client, the server is back: in front: $([Mouse]::Front())"
 Get-Process EasyDesktop | Stop-Process -Force; Start-Sleep 2; Rename-Item $folder away
-Start-Process $exe; Start-Sleep 18; Keys '^+t'; Keys '{TAB}{ENTER}'; Keys '{ENTER}' 12
+Start-Process $exe; Start-Sleep 18; Keys '^+t'; Keys '{TAB}{TAB}{ENTER}'; Keys '{ENTER}' 12
 "RESULT client, stopped: shared-folder.txt=$(Test-Path $data\shared-folder.txt), running=$(@(Get-Process EasyDesktop -ErrorAction SilentlyContinue).Count), in front: $([Mouse]::Front())"
 Get-Process EasyDesktop -ErrorAction SilentlyContinue | Stop-Process -Force
+# A program with its own updater, like Discord: Update.exe starts app-1.0\Talk.exe, which shows a small window before the real one
+$talk = "$pwd\Talk App"; New-Item -ItemType Directory "$talk\app-1.0" -Force | Out-Null
+'using System.Diagnostics; using System.IO; using System.Reflection; class U { static void Main(string[] a) { Process.Start(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "app-1.0", a[1])); } }' | Set-Content U.cs
+'using System; using System.Threading; using System.Windows.Forms; class T { static void Main() { bool first; var m = new Mutex(true, "talk-test", out first); if (!first) return; var s = new Form { Text = "Talk starting", Width = 200, Height = 200 }; var t = new System.Windows.Forms.Timer { Interval = 3000 }; t.Tick += (x, y) => s.Close(); t.Start(); Application.Run(s); Thread.Sleep(1500); Application.Run(new Form { Text = "Talk window", Width = 400, Height = 300 }); GC.KeepAlive(m); } }' | Set-Content T.cs
+& $csc /nologo /target:winexe "/out:$talk\Update.exe" U.cs; & $csc /nologo /target:winexe "/out:$talk\app-1.0\Talk.exe" T.cs
+$l = (New-Object -ComObject WScript.Shell).CreateShortcut("$talk\Talk.lnk"); $l.TargetPath = "$talk\Update.exe"; $l.Arguments = '--processStart Talk.exe'; $l.Save()
+Fresh
+[IO.File]::WriteAllLines("$data\shortcuts.txt", @('# EasyDesktop', "file${t}Talk${t}$talk\Talk.lnk", '# end')); [IO.File]::WriteAllText("$data\settings.txt", "view.language=da`r`nview.full=1`r`n")
+$p = Start-Process $exe -PassThru; Start-Sleep 9; Shot standalone
+[Mouse]::Click(512, 243); Start-Sleep 14; "RESULT updater: started, in front: $([Mouse]::Front())"
+(New-Object -ComObject WScript.Shell).AppActivate($p.Id) | Out-Null; Start-Sleep 2; "RESULT updater: behind, in front: $([Mouse]::Front())"
+[Mouse]::Click(512, 190); Start-Sleep 5; "RESULT updater: clicked again, in front: $([Mouse]::Front())"
+Get-Process Talk -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+$b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; [Mouse]::Click($b.Width - 25, $b.Height - 25); Start-Sleep 2; Shot gear-question
+Keys '{TAB}{ENTER}' 3; Shot gear-editing
+Stop-Process $p -Force -ErrorAction SilentlyContinue
 Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime', 'Application Error' } -MaxEvents 5 -ErrorAction SilentlyContinue | ForEach-Object { "EVENT " + $_.Message }
 exit 0

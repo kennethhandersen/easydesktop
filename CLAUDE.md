@@ -63,6 +63,7 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 
 - `Store.Dir` is then the shared folder, with the same files as above. `Store.Local` is `%AppData%\EasyDesktop` (not in the Store edition) and holds what belongs to the PC (logos, places, `Shared copy`).
 - The folder can also be chosen in the program (`Welcome`, `PickShared`, `FolderDialog`). It is then in `shared-folder.txt` in `Store.Local`, and `--folder` wins over it (`Store.FromOptions`). `Guide` runs the first time in an empty shared folder.
+- The second line in `shared-folder.txt` is `server` on the PC where the setup was made (`Store.IsServer`). It only decides the word and the gear at the bottom right (`InfoLine`, `info=0` in `settings.txt` hides it).
 - `LookAtShared` compares `Store.Stamp` with `Store.Seen` and shows changes by itself, but never while somebody is in the middle of something. `Store.Reach` moves between the server and the copy every time the setup is loaded.
 - Without a shared folder, `covers`, `accent` and add-ons, everything must work exactly as in ordinary use.
 - A shared folder is renamed only when something is saved (`Store.Rename`), never just by starting.
@@ -74,7 +75,7 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 - `--wait` (`WaitScreen`): the file `%TEMP%\club-status.txt` and its form (`40|text`, `done`) are used by scripts out there and must not change. The option is kept in "Start with Windows", but not when the program restarts itself.
 - `ask.<tile>=<question>|<button 1>|<button 2>|<command>` in `settings.txt` is `Shortcut.Ask`. The lines stay in `Store.Other` too, so add-ons can read them. Add-ons get the click first (`Addons.Open`), then the question comes.
 - A command can only be set in the editing view, and `CommandsOk` asks before a backup or a package brings one along.
-- `Front.RaiseProgram` never raises browsers, explorer or programs started with options.
+- `Front.RaiseProgram` never raises browsers, explorer or programs started with options, except `Update.exe --processStart` (Discord and others).
 
 ## Add-ons (`addons`)
 
