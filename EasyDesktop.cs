@@ -3646,7 +3646,8 @@ namespace EasyDesktop
             offBtn = new Btn(L.T("Turn off the computer"), (s, e) => TurnOff()).NoFocus();
             switchBtn = new Btn("", (s, e) => SwitchPicture()).NoFocus();
             nextBtn = new Btn(L.T("Next pictures"), (s, e) => { Collage.Next(); Tick(); }).NoFocus();
-            doneBtn = new Btn(L.T("Save and lock"), (s, e) => { if (Store.Screen.IsEmpty) Store.Screen = Now; if (Store.Save(Items)) SetEditing(false); }).NoFocus();
+            doneBtn = new Btn(L.T("Save and lock"), (s, e) => { if (Store.Screen.IsEmpty) Store.Screen = Now; if (!Store.Save(Items)) return; SetEditing(false);
+                if (isNew) { isNew = false; ShowKeys(); } }).NoFocus();
             doneBtn.Main = true;
             top = new BackPanel { Dock = DockStyle.Top, Height = Ui.U(116) };
             top.Controls.AddRange(new Control[] { clock, date, overBtn, offBtn, doneBtn, helpBtn, nextBtn, switchBtn });
@@ -3954,6 +3955,13 @@ namespace EasyDesktop
             board.LoadIcons();
             FitBoard();
             Invalidate(true);
+        }
+
+        // The first time the screen is locked, the buttons that say how to get back are gone
+        void ShowKeys()
+        {
+            using (var d = new ChoiceDialog(L.T("The screen is now locked"), L.T("Ctrl+Shift+T opens the editing view again.\n\nCtrl+Shift+Q closes the program."), new[] { L.T("OK") }, new[] { "" }, true))
+                d.ShowDialog(this);
         }
 
         void SetEditing(bool on)
@@ -4748,7 +4756,7 @@ namespace EasyDesktop
         public ChoiceDialog(string title, string question, string[] names, string[] values, bool keys = false) : base(title, 440, 68 + names.Length * 62)
         {
             var text = Txt(question, 18);
-            int line = text.PreferredHeight;
+            int line = text.PreferredHeight / question.Split('\n').Length;
             text.MaximumSize = new Size(ClientSize.Width - Ui.U(40), 0);
             int more = Math.Max(0, text.PreferredHeight - line);        // a long question takes more lines
             ClientSize = new Size(ClientSize.Width, ClientSize.Height + more);

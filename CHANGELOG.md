@@ -4,9 +4,9 @@ The newest version is first. The text for each version is also shown under [Rele
 
 ## 2.0.0
 
-- EasyDesktop now runs on .NET 11, which is packed into the program. Nothing has to be installed, but the file is bigger (about 50 MB).
+- EasyDesktop now runs on .NET 11, which is packed into the program. Nothing has to be installed, but the file is bigger (about 50 MB). It needs a 64-bit Windows 10 or 11.
 - It looks and works as before, and your shortcuts, settings, PIN and add-ons still work.
-- It needs a 64-bit Windows 10 or 11.
+- On a new PC, the program tells how to open the editing view again and how to close it, the first time you choose **Save and lock**.
 - **Shared PCs:** a tile can ask a question before it opens, with a second button that runs a script. `--wait` shows a waiting screen until a start-up script is done.
 - A tile for a program that is already open brings its window forward instead of starting it again.
 - **Add-ons** are now built with the .NET 11 SDK. The template comes with a project file, and `EasyDesktop.dll` below is only for building add-ons.

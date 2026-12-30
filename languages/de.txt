@@ -201,3 +201,5 @@ No question => Keine Frage
 The file was not found:\n\n{0}\n\nUse it anyway? => Die Datei wurde nicht gefunden:\n\n{0}\n\nTrotzdem verwenden?
 Some of the tiles in the file can run a command on this PC:\n\n{0}\n\nKeep the commands? Say yes only if you know them. => Einige Kacheln in der Datei können auf diesem PC einen Befehl ausführen:\n\n{0}\n\nBefehle behalten? Antworten Sie nur mit Ja, wenn Sie sie kennen.
 Getting the PC ready... => Der PC wird vorbereitet...
+The screen is now locked => Der Bildschirm ist jetzt gesperrt
+Ctrl+Shift+T opens the editing view again.\n\nCtrl+Shift+Q closes the program. => Strg+Umschalt+T öffnet die Bearbeitung wieder.\n\nStrg+Umschalt+Q beendet das Programm.

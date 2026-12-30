@@ -201,3 +201,5 @@ No question => Intet spørgsmål
 The file was not found:\n\n{0}\n\nUse it anyway? => Filen blev ikke fundet:\n\n{0}\n\nVil du bruge den alligevel?
 Some of the tiles in the file can run a command on this PC:\n\n{0}\n\nKeep the commands? Say yes only if you know them. => Nogle af felterne i filen kan køre en kommando på denne pc:\n\n{0}\n\nVil du beholde kommandoerne? Sig kun ja, hvis du kender dem.
 Getting the PC ready... => Gør pc'en klar...
+The screen is now locked => Nu er skærmen låst
+Ctrl+Shift+T opens the editing view again.\n\nCtrl+Shift+Q closes the program. => Ctrl+Shift+T åbner Tilpas igen.\n\nCtrl+Shift+Q lukker programmet.

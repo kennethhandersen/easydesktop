@@ -169,5 +169,17 @@ $sh.AppActivate($p.Id) | Out-Null
 Get-Content "$data\settings.txt" -Encoding UTF8 | Where-Object { $_ -match 'ask|odd' } | ForEach-Object { "RESULT saved: $_" }
 $p.Refresh(); "RESULT still running=$(-not $p.HasExited)"
 Stop-Process $p -Force -ErrorAction SilentlyContinue
+
+# A new PC: the keys are shown the first time the screen is locked, and never again
+foreach ($l in 'da', 'de', 'en') {
+    Start-Sleep 2; Remove-Item $data -Recurse -Force; New-Item -ItemType Directory $data | Out-Null
+    [IO.File]::WriteAllText("$data\settings.txt", "view.language=$l`r`n")
+    $p = Start-Process $exe -PassThru; Start-Sleep 9
+    [Mouse]::Click(947, 52); Start-Sleep 3; Shot "first-$l"; "RESULT first lock ${l}: in front: $([Mouse]::Front())"
+    [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('^+t'); Start-Sleep 3
+    [Mouse]::Click(947, 52); Start-Sleep 3; "RESULT second lock ${l}: in front: $([Mouse]::Front())"
+    [Windows.Forms.SendKeys]::SendWait('^+q'); Start-Sleep 3; $p.Refresh(); "RESULT ${l}: Ctrl+Shift+Q closed it=$($p.HasExited)"
+    Stop-Process $p -Force -ErrorAction SilentlyContinue
+}
 Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime', 'Application Error' } -MaxEvents 5 -ErrorAction SilentlyContinue | ForEach-Object { "EVENT " + $_.Message }
 exit 0
