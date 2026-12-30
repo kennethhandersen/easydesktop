@@ -1,0 +1,40 @@
+name: .NET 10 test
+
+# Builds the .NET 10 edition and tries it beside 1.22.0. Nothing is published.
+on:
+  push:
+    branches: [net10]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        shell: pwsh
+        run: |
+          dotnet publish EasyDesktop.csproj -c Release -p:PublishSingleFile=true -o out
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem out | Format-Table Name, Length
+          (Get-Item out\EasyDesktop.exe).VersionInfo.FileVersion
+          New-Item -ItemType Directory package\EasyDesktop | Out-Null
+          Copy-Item out\EasyDesktop.exe, languages, README.md, LICENSE package\EasyDesktop -Recurse
+          Compress-Archive package\EasyDesktop EasyDesktop-net10.zip
+          "zip $((Get-Item EasyDesktop-net10.zip).Length)"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: EasyDesktop-net10
+          path: EasyDesktop-net10.zip
+          retention-days: 14
+      - name: Try it
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./test/run.ps1

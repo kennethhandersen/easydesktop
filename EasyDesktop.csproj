@@ -1,19 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net48</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <OutputType>WinExe</OutputType>
-    <!-- PCs with a version before 1.14 still build the source with the old compiler in Windows -->
-    <LangVersion>5</LangVersion>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- .NET is packed into EasyDesktop.exe, so nothing has to be installed -->
+    <SelfContained>true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <ApplicationIcon>easydesktop.ico</ApplicationIcon>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultItems>false</EnableDefaultItems>
     <DebugType>none</DebugType>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- WebClient and the PIN's old method are kept: they work, and saved PINs must still be valid -->
+    <NoWarn>$(NoWarn);SYSLIB0014;SYSLIB0041;SYSLIB0060;WFO1000;CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="EasyDesktop.cs" />
     <EmbeddedResource Include="examples/HelloAddon.cs" LogicalName="HelloAddon.cs" />
-    <Reference Include="System.IO.Compression" />
-    <Reference Include="System.Web.Extensions" />
+    <!-- Dates and sorting as in Windows, as before 2.0 -->
+    <RuntimeHostConfigurationOption Include="System.Globalization.UseNls" Value="true" />
   </ItemGroup>
 </Project>

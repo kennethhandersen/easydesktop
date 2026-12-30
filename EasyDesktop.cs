@@ -37,14 +37,14 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyDescription("A calm, locked start screen for Windows 11 with big shortcuts")]
 [assembly: AssemblyCompany("Kenneth Andersen")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Kenneth Andersen. MIT licence.")]
-[assembly: AssemblyVersion("1.23.0.0")]
-[assembly: AssemblyFileVersion("1.23.0.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyFileVersion("2.0.0.0")]
 
 namespace EasyDesktop
 {
     static class Program
     {
-        public const string Version = "1.23.0";
+        public const string Version = "2.0.0";
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -55,6 +55,7 @@ namespace EasyDesktop
         static void Main(string[] args)
         {
             if (args.Contains(Updates.Test)) return;
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);      // older news sites use windows-1252 and the like
             if (args.Contains("--autoupdate")) { Environment.ExitCode = Updates.Auto(); return; }
             try { SetProcessDPIAware(); } catch { }
             bool first;
@@ -128,35 +129,28 @@ namespace EasyDesktop
         }
 
         // Start with Windows. A program from the Store must use Windows' own list, which the user can also see in Settings.
-        // Called by name, because the C# compiler in Windows does not know these parts of Windows.
         public static bool AutoStart
         {
-            get { var t = StartupTask(); int state = Convert.ToInt32(t.GetType().GetProperty("State").GetValue(t, null)); return state == 2 || state == 4; }
+            get { return On(Run(() => Windows.ApplicationModel.StartupTask.GetAsync(Task).AsTask()).State); }
             set
             {
-                var t = StartupTask();
-                if (!value) { t.GetType().GetMethod("Disable").Invoke(t, null); return; }
-                int state = Convert.ToInt32(Wait(t.GetType().GetMethod("RequestEnableAsync").Invoke(t, null), Known("StartupTaskState")));
-                if (state != 2 && state != 4) throw new InvalidOperationException(L.T("It is turned off in Windows. Turn it on under Settings → Apps → Startup."));
+                var t = Run(() => Windows.ApplicationModel.StartupTask.GetAsync(Task).AsTask());
+                if (!value) { t.Disable(); return; }
+                if (!On(Run(() => t.RequestEnableAsync().AsTask()))) throw new InvalidOperationException(L.T("It is turned off in Windows. Turn it on under Settings → Apps → Startup."));
             }
         }
 
-        static Type Known(string name) { return Type.GetType("Windows.ApplicationModel." + name + ", Windows.ApplicationModel, ContentType=WindowsRuntime", true); }
-
-        static object StartupTask()
+        static bool On(Windows.ApplicationModel.StartupTaskState s)
         {
-            var type = Known("StartupTask");
-            return Wait(type.GetMethod("GetAsync").Invoke(null, new object[] { Task }), type);
+            return s == Windows.ApplicationModel.StartupTaskState.Enabled || s == Windows.ApplicationModel.StartupTaskState.EnabledByPolicy;
         }
 
-        static object Wait(object operation, Type result)
+        // Away from the window's own thread, so waiting cannot block it for good
+        static T Run<T>(Func<System.Threading.Tasks.Task<T>> work)
         {
-            var helper = Type.GetType("System.WindowsRuntimeSystemExtensions, System.Runtime.WindowsRuntime, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", true);
-            var asTask = helper.GetMethods().First(m => m.Name == "AsTask" && m.IsGenericMethodDefinition && m.GetGenericArguments().Length == 1
-                && m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType.Name == "IAsyncOperation`1");
-            var task = (System.Threading.Tasks.Task)asTask.MakeGenericMethod(result).Invoke(null, new[] { operation });
-            if (!task.Wait(10000)) throw new TimeoutException();
-            return task.GetType().GetProperty("Result").GetValue(task, null);
+            var t = System.Threading.Tasks.Task.Run(work);
+            if (!t.Wait(10000)) throw new TimeoutException();
+            return t.Result;
         }
     }
 
@@ -898,14 +892,13 @@ namespace EasyDesktop
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;     // TLS 1.2
             Directory.CreateDirectory(Dir);
             var fresh = new List<Place>();
-            var json = new System.Web.Script.Serialization.JavaScriptSerializer();
             string text;
             using (var c = new SiteIcon.Client()) text = Encoding.UTF8.GetString(c.DownloadData(string.Format(Source, culture.Substring(culture.Length - 2), culture)));
-            foreach (var item in (System.Collections.IEnumerable)Get(json.DeserializeObject(text), "batchrsp", "items"))
+            foreach (var item in (System.Collections.IEnumerable)Get(Json(text), "batchrsp", "items"))
                 try
                 {
                     // Each picture is itself a JSON text inside the answer
-                    var ad = Get(json.DeserializeObject((string)Get(item, "item")), "ad");
+                    var ad = Get(Json((string)Get(item, "item")), "ad");
                     var image = new Uri((string)Get(ad, "landscapeImage", "asset"));
                     var link = new Uri(((string)Get(ad, "ctaUri")).Replace("microsoft-edge:", ""));
                     if (image.Scheme != Uri.UriSchemeHttps || link.Scheme != Uri.UriSchemeHttps) continue;
@@ -939,7 +932,6 @@ namespace EasyDesktop
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;     // TLS 1.2
             string first = title.Split(',')[0].Trim(), own = Words(first).Where(w => !w.StartsWith("national")).OrderByDescending(w => w.Length).FirstOrDefault();
             if (own == null) return null;
-            var json = new System.Web.Script.Serialization.JavaScriptSerializer();
             var start = DateTime.UtcNow;
             foreach (var l in new[] { language, "en" }.Distinct())
                 foreach (var q in new[] { title, first }.Distinct())
@@ -950,7 +942,7 @@ namespace EasyDesktop
                         using (var c = new SiteIcon.Client { Agent = "EasyDesktop/" + Program.Version + " (https://github.com/kennethhandersen/easydesktop)" })
                             text = Encoding.UTF8.GetString(c.DownloadData(site + "w/api.php?action=query&list=search&format=json&srlimit=5&srprop=&srsearch=" + Uri.EscapeDataString(q)));
                         // The article must carry the place's own name, otherwise it can be about something nearby
-                        foreach (var hit in (System.Collections.IEnumerable)Get(json.DeserializeObject(text), "query", "search"))
+                        foreach (var hit in (System.Collections.IEnumerable)Get(Json(text), "query", "search"))
                             if (Words((string)Get(hit, "title")).Any(w => w == own || (w.Length > 5 && own.StartsWith(w))))
                                 return site + "?curid=" + Get(hit, "pageid");
                     }
@@ -959,6 +951,23 @@ namespace EasyDesktop
         }
 
         static IEnumerable<string> Words(string s) { return Regex.Matches(s.ToLowerInvariant(), "[\\p{L}\\p{Nd}]+").Cast<Match>().Select(m => m.Value); }
+
+        // Objects become dictionaries and lists become arrays
+        static object Json(string text) { using (var d = System.Text.Json.JsonDocument.Parse(text)) return Json(d.RootElement); }
+        static object Json(System.Text.Json.JsonElement e)
+        {
+            switch (e.ValueKind)
+            {
+                case System.Text.Json.JsonValueKind.Object:
+                    var all = new Dictionary<string, object>();
+                    foreach (var p in e.EnumerateObject()) all[p.Name] = Json(p.Value);
+                    return all;
+                case System.Text.Json.JsonValueKind.Array: return e.EnumerateArray().Select(Json).ToArray();
+                case System.Text.Json.JsonValueKind.String: return e.GetString();
+                case System.Text.Json.JsonValueKind.Null: return null;
+                default: return e.GetRawText();
+            }
+        }
 
         static object Get(object o, params string[] path)
         {
@@ -4348,9 +4357,19 @@ namespace EasyDesktop
             return found;
         }
 
+        // Looks at what the file refers to without running anything in it
+        static bool UsesEasyDesktop(byte[] file)
+        {
+            using (var pe = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(file)))
+            {
+                var m = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);
+                return m.AssemblyReferences.Any(h => m.GetString(m.GetAssemblyReference(h).Name) == "EasyDesktop");
+            }
+        }
+
         public static bool IsAddon(string file)
         {
-            try { return Read(file).Values.Any(b => Assembly.ReflectionOnlyLoad(b).GetReferencedAssemblies().Any(a => a.Name == "EasyDesktop")); }
+            try { return Read(file).Values.Any(UsesEasyDesktop); }
             catch { return false; }
         }
 
