@@ -129,7 +129,7 @@ You can build on EasyDesktop without changing it. An add-on is a `.dll` file in 
 
 **To share one:** Put it in your own repo on GitHub with the topic `easydesktop-addon`, so others can find it in the [list of add-ons](https://github.com/topics/easydesktop-addon). Nobody checks what is in that list, so look at the code before you use one. You can also just send the `.dll` file, or make a package: a `.zip` with the `.dll` in a folder called `addons`. If you put the files from a backup in the same `.zip`, your shortcuts, icons and background come with it.
 
-An add-on can react when a tile is clicked, ask a question, show its own windows and have its own settings in `settings.txt`. The template is [HelloAddon.cs](examples/HelloAddon.cs) with [HelloAddon.csproj](examples/HelloAddon.csproj). It is built with the free .NET 10 SDK and `EasyDesktop.dll` from [Releases](https://github.com/kennethhandersen/easydesktop/releases). Add-ons built for version 1.16 to 1.23 can still be used.
+An add-on can react when a tile is clicked, ask a question, show its own windows and have its own settings in `settings.txt`. The template is [HelloAddon.cs](examples/HelloAddon.cs) with [HelloAddon.csproj](examples/HelloAddon.csproj). It is built with the free .NET 11 SDK and `EasyDesktop.dll` from [Releases](https://github.com/kennethhandersen/easydesktop/releases). Add-ons built for version 1.16 to 1.23 can still be used.
 
 An add-on is a program and can do everything you can do on the PC. Use only add-ons from someone you trust.
 
