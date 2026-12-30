@@ -30,6 +30,7 @@ using System.Threading;
 using System.Xml;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using MethodInvoker = System.Windows.Forms.MethodInvoker;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("EasyDesktop")]
