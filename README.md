@@ -81,10 +81,10 @@ The **?** button in the editing view shows help and the version.
 
 A club, a school or a library can keep the shortcuts in one folder on a server, so a change is made only once.
 
-1. **On the first PC:** Start EasyDesktop and choose **Set up for several PCs (master)**. Type the folder, for example `\\server\share\easydesktop`. A short guide helps with the look, the background and a PIN. Add the shortcuts and choose **Save and lock**, which saves to the server.
-2. **On the other PCs:** Start EasyDesktop, choose **Connect to a shared folder (slave)** and type the same folder.
+1. **On the first PC:** Start EasyDesktop and choose **Set up for several PCs (server)**. Type the folder, for example `\\server\share\easydesktop`. A short guide helps with the look, the background and a PIN. Add the shortcuts and choose **Save and lock**, which saves to the server.
+2. **On the other PCs:** Start EasyDesktop, choose **Connect to a shared folder (client)** and type the same folder.
 
-On a PC that is already in use, both are under **Shared folder** in the editing view. **Set up for several PCs (master)** then copies what the PC has saved to the folder. The choice belongs to the Windows user.
+On a PC that is already in use, both are under **Shared folder** in the editing view. **Set up for several PCs (server)** then copies what the PC has saved to the folder. The choice belongs to the Windows user.
 
 - The other PCs show a change by themselves within a minute, but never while somebody is editing or has a window from the program open.
 - Let ordinary users only read the folder, so only you can change it. A PIN helps too.

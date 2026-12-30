@@ -3837,7 +3837,7 @@ namespace EasyDesktop
         void Welcome()
         {
             using (var d = new ChoiceDialog(L.T("Welcome to EasyDesktop"), L.T("How will this PC be used?"),
-                new[] { L.T("Only this PC"), L.T("Connect to a shared folder (slave)"), L.T("Set up for several PCs (master)") }, new[] { "", "client", "server" }, true))
+                new[] { L.T("Only this PC"), L.T("Connect to a shared folder (client)"), L.T("Set up for several PCs (server)") }, new[] { "", "client", "server" }, true))
                 if (d.ShowDialog(this) == DialogResult.OK && d.Choice != "") UseShared(d.Choice == "server");
         }
 
@@ -3852,7 +3852,7 @@ namespace EasyDesktop
             string text = !on ? L.T("Several PCs can use the same setup from a folder on a server.")
                 : (Store.Offline ? L.T("The shared folder cannot be reached.") + "\n" : "") + Store.Shared;
             using (var d = new ChoiceDialog(L.T("Shared folder"), text,
-                on ? new[] { L.T("Choose another folder"), L.T("Stop using the shared folder"), L.T("Cancel") } : new[] { L.T("Connect to a shared folder (slave)"), L.T("Set up for several PCs (master)"), L.T("Cancel") },
+                on ? new[] { L.T("Choose another folder"), L.T("Stop using the shared folder"), L.T("Cancel") } : new[] { L.T("Connect to a shared folder (client)"), L.T("Set up for several PCs (server)"), L.T("Cancel") },
                 on ? new[] { "client", "stop", "" } : new[] { "client", "server", "" }, true))
             {
                 if (d.ShowDialog(this) != DialogResult.OK || d.Choice == "") return;
@@ -3879,7 +3879,7 @@ namespace EasyDesktop
             catch (Exception ex) { MessageBox.Show(this, L.T("It could not be changed.\n\n") + ex.Message, "EasyDesktop"); }
         }
 
-        static string OtherPcs(string folder) { return L.T("On the other PCs: install EasyDesktop, choose Connect to a shared folder (slave) and type:") + "\n\n" + folder; }
+        static string OtherPcs(string folder) { return L.T("On the other PCs: install EasyDesktop, choose Connect to a shared folder (client) and type:") + "\n\n" + folder; }
 
         // The first PC in an empty shared folder is led through the setup
         void Guide()
@@ -4864,7 +4864,7 @@ namespace EasyDesktop
         public bool Copied;         // what this PC had saved is now the setup in the folder
         public bool AutoStart { get { return auto.Checked; } }
 
-        public FolderDialog(bool server) : base(L.T(server ? "Set up for several PCs (master)" : "Connect to a shared folder (slave)"), 640, 330)
+        public FolderDialog(bool server) : base(L.T(server ? "Set up for several PCs (server)" : "Connect to a shared folder (client)"), 640, 330)
         {
             this.server = server;
             Txt(L.T("Folder on the server, for example {0}", @"\\server\share\easydesktop"), 16);
@@ -4915,7 +4915,7 @@ namespace EasyDesktop
                         return true;
                     });
                     if (!look.Wait(20000) || !look.Result) problem = L.T("The shared folder cannot be reached.");
-                    else if (!server && !setup) problem = L.T("There is no setup in the folder yet. Choose Set up for several PCs (master) on the first PC.");
+                    else if (!server && !setup) problem = L.T("There is no setup in the folder yet. Choose Set up for several PCs (server) on the first PC.");
                 }
                 catch (AggregateException ex) { problem = ex.InnerException.Message; }
                 UseWaitCursor = false;
