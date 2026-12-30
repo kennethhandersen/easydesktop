@@ -11,7 +11,7 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 
 ## Code
 
-- One source file, `EasyDesktop.cs` (WinForms, UTF-8 with BOM), built by `.github/workflows/build.yml` with `dotnet build` (`EasyDesktop.csproj`, .NET Framework 4.8). **C# 5 only** (no `$""`, `?.`, `nameof`), no NuGet.
+- One source file, `EasyDesktop.cs` (WinForms, UTF-8 with BOM), built by `.github/workflows/build.yml` with `dotnet publish` (`EasyDesktop.csproj`, .NET 10, 64-bit, everything in one file). No NuGet packages. The next long-term version is .NET 12.
 - Pixel sizes are written with `Ui.U(...)`, so they follow the scaling of the screen.
 
 ## Texts and languages
@@ -26,7 +26,8 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 - The program finds new versions by reading `const string Version` in `EasyDesktop.cs` on `main`, so the form of that line must not change.
 - `.github/workflows/build.yml` builds the exe and makes a release when `Version` is new. Everyone runs that same exe, so Windows can get to know the file; there are no .bat files to build it locally. Every new unsigned version starts from scratch, so collect small changes in one release.
 - The program updates itself (`Updates.Install`) from `releases/download/v{version}/EasyDesktop-{version}.zip`. The name and the contents of the zip must not change.
-- PCs with a version before 1.14 update once more with their old .bat files, which build `EasyDesktop.cs` from `main`. Keep the file name, the icon name and the csc options.
+- PCs with a version before 1.14 cannot update by themselves to 2.0 or later. They must download the zip.
+- `.github/workflows/net10.yml` tries a new edition beside 1.22.0 on Windows, also the update and an add-on built for the old edition.
 - Write what is new in `CHANGELOG.md` under `## {version}`: 2-5 short lines for the people who use the program. GitHub shows them with the release, and the build fails without them.
 - The commit message starts with the version. Update `README.md` when something works differently.
 
@@ -55,7 +56,7 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 
 - The same `EasyDesktop.exe` in an MSIX package, built and tried by `.github/workflows/store.yml`. `StoreApp.Is` tells the program that it runs from the package. Without a package, everything must work exactly as before.
 - In the package, `Store.Local` is the package's `LocalState`, and add-ons lie there too, because the program's own folder is read-only. The Store updates the program, so everything in `Updates` is off, and `Power.TellWindowsUpdate` is never used, because the Store allows only documented ways.
-- "Start with Windows" is Windows' `StartupTask`, called by name. It takes no options, so the shared folder is remembered in `shared-folder.txt`.
+- "Start with Windows" is Windows' `StartupTask`. It takes no options, so the shared folder is remembered in `shared-folder.txt`.
 - The name and publisher from Partner Center are in `store.yml` and must match exactly. A fork can use the repository variables `STORE_NAME`, `STORE_PUBLISHER` and `STORE_PUBLISHER_NAME`.
 
 ## Shared folder (`--folder`)
@@ -74,7 +75,8 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 - Add-ons are loaded only from `addons` next to the program, never from the shared folder.
 - A package is a `.zip` with `addons/*.dll` and, if wanted, the same files as a backup. Others make them, so the form must not change. Nothing is installed without asking first.
 - Unknown lines in `settings.txt` belong to add-ons and are kept when saving.
-- `examples/HelloAddon.cs` must always build. It is also inside the program as the template that users can save, and `SaveTemplate` replaces the name and the address in it.
+- `examples/HelloAddon.cs` and `.csproj` must always build. They are also inside the program as the template that users can save, and `SaveTemplate` replaces the name in them.
+- Every build puts `api/EasyDesktop.dll` in the repo folder (not in git): only the public types, for building add-ons. It is a file of its own under Releases, never in the zip.
 
 ## Web version (`web`)
 

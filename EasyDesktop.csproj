@@ -19,7 +19,12 @@
   <ItemGroup>
     <Compile Include="EasyDesktop.cs" />
     <EmbeddedResource Include="examples/HelloAddon.cs" LogicalName="HelloAddon.cs" />
+    <EmbeddedResource Include="examples/HelloAddon.csproj" LogicalName="HelloAddon.csproj" />
     <!-- Dates and sorting as in Windows, as before 2.0 -->
     <RuntimeHostConfigurationOption Include="System.Globalization.UseNls" Value="true" />
   </ItemGroup>
+  <!-- api/EasyDesktop.dll: only the public types, for building add-ons -->
+  <Target Name="Api" AfterTargets="Build">
+    <Copy SourceFiles="@(IntermediateRefAssembly)" DestinationFolder="api" />
+  </Target>
 </Project>

@@ -15,9 +15,11 @@ public class Probe : Addon
 '@ | Set-Content Probe.cs
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 & $csc /nologo /target:library /reference:old\EasyDesktop\EasyDesktop.exe Probe.cs
-Copy-Item old\EasyDesktop\EasyDesktop.exe .
-& $csc /nologo /target:library /reference:EasyDesktop.exe examples\HelloAddon.cs
-foreach ($d in 'old', 'new') { New-Item -ItemType Directory $d\EasyDesktop\addons -Force | Out-Null; Copy-Item Probe.dll, HelloAddon.dll $d\EasyDesktop\addons }
+dotnet build examples\HelloAddon.csproj -c Release -o hello -p:EasyDesktopDll=..\api\EasyDesktop.dll | Select-Object -Last 3
+Get-ChildItem hello, api | Format-Table Name, Length
+foreach ($d in 'old', 'new') { New-Item -ItemType Directory $d\EasyDesktop\addons -Force | Out-Null; Copy-Item Probe.dll $d\EasyDesktop\addons }
+
+Copy-Item hello\HelloAddon.dll new\EasyDesktop\addons
 
 $data = "$env:APPDATA\EasyDesktop"
 New-Item -ItemType Directory $data -Force | Out-Null
@@ -64,4 +66,35 @@ Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET R
 # The program's own code, with the real services
 dotnet build EasyDesktop.csproj -c Release -o plain | Select-Object -Last 3
 dotnet run --project test\Test.csproj -- (Resolve-Path plain\EasyDesktop.dll).Path
+
+# A PIN from 1.22.0 must still be right
+$all = [Reflection.BindingFlags]'Static,Public,NonPublic'
+$store = [Reflection.Assembly]::LoadFrom((Resolve-Path old\EasyDesktop\EasyDesktop.exe).Path).GetType('EasyDesktop.Store')
+$store.GetMethod('SetPin', $all).Invoke($null, @('1234'))
+dotnet run --project test\Test.csproj -- (Resolve-Path plain\EasyDesktop.dll).Path pin $store.GetField('Pin', $all).GetValue($null) (Resolve-Path Probe.dll).Path (Resolve-Path hello\HelloAddon.dll).Path "$env:WINDIR\System32\notepad.exe"
+
+# 1.22.0 updates itself to the new edition, and an earlier .NET 10 edition does the same. Only the addresses are changed.
+New-Item -ItemType Directory web | Out-Null
+$v = [regex]::Match((Get-Content EasyDesktop.cs -Raw), 'const string Version = "([0-9.]+)"').Groups[1].Value
+Copy-Item EasyDesktop.cs web; Copy-Item EasyDesktop-net10.zip "web\EasyDesktop-$v.zip"
+$server = Start-Process python '-m http.server 8097 --bind 127.0.0.1 --directory web' -PassThru -WindowStyle Hidden
+function Local($text) {
+    $text.Replace('https://raw.githubusercontent.com/kennethhandersen/easydesktop/main/', 'http://127.0.0.1:8097/').Replace('https://github.com/kennethhandersen/easydesktop/releases/download/v{0}/', 'http://127.0.0.1:8097/')
+}
+git clone -q --depth 1 --branch v1.22.0 https://github.com/kennethhandersen/easydesktop src122
+[IO.File]::WriteAllText("$pwd\src122\EasyDesktop.cs", (Local ([IO.File]::ReadAllText("$pwd\src122\EasyDesktop.cs"))))
+dotnet build src122\EasyDesktop.csproj -c Release -o up122 | Select-Object -Last 3
+New-Item -ItemType Directory src19 | Out-Null
+Copy-Item EasyDesktop.csproj, easydesktop.ico, examples src19 -Recurse
+[IO.File]::WriteAllText("$pwd\src19\EasyDesktop.cs", (Local ([IO.File]::ReadAllText("$pwd\EasyDesktop.cs"))).Replace($v, '1.99.0'), [Text.Encoding]::UTF8)
+dotnet publish src19\EasyDesktop.csproj -c Release -p:PublishSingleFile=true -o up199 | Select-Object -Last 3
+foreach ($d in 'up122', 'up199') {
+    $exe = (Resolve-Path "$d\EasyDesktop.exe").Path
+    $before = (Get-Item $exe).VersionInfo.FileVersion
+    $x = Start-Process $exe '--autoupdate' -Wait -PassThru
+    "RESULT $d $before -> $((Get-Item $exe).VersionInfo.FileVersion) exit $($x.ExitCode): $(Get-Content $d\autoupdate-log.txt | Select-Object -Last 1)"
+    $x = Start-Process $exe '/test' -Wait -PassThru
+    "RESULT $d starts afterwards, exit $($x.ExitCode)"
+}
+Stop-Process $server
 exit 0

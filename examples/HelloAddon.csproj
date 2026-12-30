@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <DebugType>none</DebugType>
+    <!-- EasyDesktop.dll describes what an add-on can use. It is only for building and must not be sent along. -->
+    <EasyDesktopDll>EasyDesktop.dll</EasyDesktopDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="HelloAddon.cs" />
+    <Reference Include="EasyDesktop" HintPath="$(EasyDesktopDll)" Private="false" />
+  </ItemGroup>
+</Project>

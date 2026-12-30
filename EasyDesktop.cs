@@ -4034,21 +4034,25 @@ namespace EasyDesktop
             catch (Exception ex) { MessageBox.Show(this, L.T("It did not work.") + "\n\n" + ex.Message, "EasyDesktop"); }
         }
 
-        // The example from GitHub, with the name of the file and the right address of this program in the command that builds it
+        // The example from GitHub with the name of the file, and the project file that builds it
         void SaveTemplate()
         {
             using (var f = new SaveFileDialog { Title = L.T("Save a template for your own"), FileName = "MyAddon.cs", DefaultExt = "cs", Filter = "C#|*.cs" })
                 try
                 {
                     if (f.ShowDialog(this) != DialogResult.OK) return;
-                    string text;
-                    using (var s = typeof(MainForm).Assembly.GetManifestResourceStream("HelloAddon.cs"))
-                    using (var r = new StreamReader(s, Encoding.UTF8)) text = r.ReadToEnd();
                     string name = Regex.Replace(Path.GetFileNameWithoutExtension(f.FileName), @"\W", "");
                     if (name == "" || char.IsDigit(name[0]) || name == "Addon") name = "My" + name;
-                    text = text.Replace("HelloAddon.cs", "\"" + Path.GetFileName(f.FileName) + "\"").Replace("HelloAddon", name)
-                        .Replace("/reference:EasyDesktop.exe", "/reference:\"" + Application.ExecutablePath + "\"").Replace("in a folder with EasyDesktop.exe:", "in the folder with this file:");
-                    File.WriteAllText(f.FileName, text.Replace("\r\n", "\n").Replace("\n", "\r\n"), new UTF8Encoding(true));
+                    string project = Path.Combine(Path.GetDirectoryName(f.FileName), name + ".csproj");
+                    if (File.Exists(project)) throw new IOException(Path.GetFileName(project) + ": " + L.T("The file already exists."));
+                    foreach (var file in new[] { "HelloAddon.cs", "HelloAddon.csproj" })
+                    {
+                        string text;
+                        using (var s = typeof(MainForm).Assembly.GetManifestResourceStream(file))
+                        using (var r = new StreamReader(s, Encoding.UTF8)) text = r.ReadToEnd();
+                        text = text.Replace("HelloAddon.cs\"", Path.GetFileName(f.FileName) + "\"").Replace("HelloAddon", name);
+                        File.WriteAllText(file.EndsWith("j") ? project : f.FileName, text.Replace("\r\n", "\n").Replace("\n", "\r\n"), new UTF8Encoding(true));
+                    }
                     MessageBox.Show(this, L.T("The template is saved. The first lines in it say how to build it."), "EasyDesktop");
                 }
                 catch (Exception ex) { MessageBox.Show(this, L.T("It did not work.") + "\n\n" + ex.Message, "EasyDesktop"); }

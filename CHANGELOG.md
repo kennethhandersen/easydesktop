@@ -2,6 +2,13 @@
 
 The newest version is first. The text for each version is also shown under [Releases](https://github.com/kennethhandersen/easydesktop/releases).
 
+## 2.0.0
+
+- EasyDesktop now runs on .NET 10, which is packed into the program. Nothing has to be installed, but the file is bigger (about 50 MB).
+- It looks and works as before, and your shortcuts, settings, PIN and add-ons still work.
+- It needs a 64-bit Windows 10 or 11.
+- **Add-ons** are now built with the .NET 10 SDK. The template comes with a project file, and `EasyDesktop.dll` below is only for building add-ons.
+
 ## 1.23.0
 
 - Ready for Microsoft Store: the same program can now be packed for the Store, which signs it and looks after updates.

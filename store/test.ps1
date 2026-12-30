@@ -1,7 +1,7 @@
 # Used by .github/workflows/store.yml: installs the package with a test signature and tries what differs from the ordinary edition.
 $ErrorActionPreference = 'Stop'
-New-Item -ItemType Directory test -Force | Out-Null
-$work = (Resolve-Path test).Path
+New-Item -ItemType Directory result -Force | Out-Null
+$work = (Resolve-Path result).Path
 [xml]$manifest = Get-Content layout\AppxManifest.xml
 $name = $manifest.Package.Identity.Name
 
@@ -47,25 +47,8 @@ if ($run) {
 }
 
 # Inside the package, through the program's own code
-$inside = @'
-$log = '@WORK@\inside.txt'
-try {
-    $a = [Reflection.Assembly]::LoadFrom('@EXE@')
-    $all = [Reflection.BindingFlags]'Static,Public,NonPublic'
-    $store = $a.GetType('EasyDesktop.StoreApp'); $s = $a.GetType('EasyDesktop.Store')
-    "is=" + $store.GetProperty('Is', $all).GetValue($null, $null) | Add-Content $log
-    "local=" + $s.GetField('Local', $all).GetValue($null) | Add-Content $log
-    $auto = $s.GetProperty('AutoStart', $all)
-    "before=" + $auto.GetValue($null, $null) | Add-Content $log
-    try { $auto.SetValue($null, $true, $null) } catch { "set: " + $_.Exception | Add-Content $log }
-    "on=" + $auto.GetValue($null, $null) | Add-Content $log
-    $auto.SetValue($null, $false, $null)
-    "off=" + $auto.GetValue($null, $null) | Add-Content $log
-} catch { "error: " + $_.Exception | Add-Content $log }
-"done" | Add-Content $log
-'@.Replace('@WORK@', $work).Replace('@EXE@', "$($p.InstallLocation)\EasyDesktop.exe")
-Set-Content "$work\inside.ps1" $inside -Encoding utf8
-Invoke-CommandInDesktopPackage -PackageFamilyName $p.PackageFamilyName -AppId EasyDesktop -Command powershell.exe -Args "-NoProfile -ExecutionPolicy Bypass -File `"$work\inside.ps1`"" -PreventBreakaway
+dotnet build test\Test.csproj -c Release -o "$work\t" | Select-Object -Last 3
+Invoke-CommandInDesktopPackage -PackageFamilyName $p.PackageFamilyName -AppId EasyDesktop -Command "$work\t\Test.exe" -Args "`"$($p.InstallLocation)\EasyDesktop.dll`" inside `"$work\inside.txt`"" -PreventBreakaway
 for ($i = 0; $i -lt 40 -and -not ((Test-Path "$work\inside.txt") -and (Get-Content "$work\inside.txt") -contains 'done'); $i++) { Start-Sleep 1 }
 $result = Get-Content "$work\inside.txt" -Raw
 $result

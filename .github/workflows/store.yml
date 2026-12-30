@@ -4,7 +4,7 @@ name: Store package
 # the package is downloaded from the run and sent in through Partner Center, where Microsoft signs it.
 on:
   push:
-    branches: [store]
+    branches: [store, net10]
   workflow_dispatch:
 
 permissions:
@@ -16,6 +16,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
       - name: Build the package
         shell: pwsh
         env:
@@ -25,11 +28,11 @@ jobs:
           PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME || 'Kenneth Andersen' }}
         run: |
           $ErrorActionPreference = 'Stop'
-          dotnet build EasyDesktop.csproj -c Release -o out
+          dotnet publish EasyDesktop.csproj -c Release -o out
           if ($LASTEXITCODE) { exit 1 }
           $v = (Get-Item out\EasyDesktop.exe).VersionInfo.FileVersion
-          New-Item -ItemType Directory layout | Out-Null
-          Copy-Item out\EasyDesktop.exe, languages, LICENSE, store\Assets layout -Recurse
+          Copy-Item out layout -Recurse
+          Copy-Item languages, LICENSE, store\Assets layout -Recurse
           $m = Get-Content store\AppxManifest.xml -Raw -Encoding utf8
           $m = $m.Replace('@NAME@', $env:NAME).Replace('@PUBLISHER@', $env:PUBLISHER).Replace('@PUBLISHER_NAME@', $env:PUBLISHER_NAME).Replace('@VERSION@', $v)
           Set-Content layout\AppxManifest.xml $m -Encoding utf8
@@ -54,5 +57,5 @@ jobs:
         if: always()
         with:
           name: test
-          path: test/*
+          path: result/*.*
           retention-days: 7
