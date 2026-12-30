@@ -1049,7 +1049,7 @@ namespace EasyDesktop
                 if (Newer == null) result = Program.Version + " is the newest version.";
                 else { Unpack(Newer, work); Replace(work, TryNew); result = "Updated from " + Program.Version + " to " + Newer + "."; }
             }
-            catch (Exception ex) { code = 1; result = "Failed, " + Program.Version + " stays: " + ex.Message; }
+            catch (Exception ex) { code = 1; result = "Failed, " + Program.Version + " stays: " + ex.GetType().Name + " " + ex.Message; }
             try { if (Directory.Exists(work)) Directory.Delete(work, true); } catch { }
             try
             {
@@ -1093,6 +1093,7 @@ namespace EasyDesktop
         static void Replace(string work, Action start)
         {
             string exe = Application.ExecutablePath, old = exe + ".old";
+            LoadAll();
             File.Delete(old);
             File.Move(exe, old);
             try
@@ -1115,6 +1116,19 @@ namespace EasyDesktop
         }
 
         public static void CleanUp() { try { File.Delete(Application.ExecutablePath + ".old"); } catch { } }
+
+        // .NET lies inside EasyDesktop.exe and is read from there when a part is needed. When the file is replaced while the
+        // program runs, for example by --autoupdate, parts that are not loaded yet would be read from the wrong file.
+        // So everything the program uses is loaded beforehand.
+        public static void LoadAll()
+        {
+            var seen = new HashSet<string>();
+            var next = new Queue<Assembly>();
+            next.Enqueue(typeof(Updates).Assembly);
+            while (next.Count > 0)
+                foreach (var name in next.Dequeue().GetReferencedAssemblies())
+                    if (seen.Add(name.Name)) try { next.Enqueue(Assembly.Load(name)); } catch { }
+        }
     }
 
     static class Store
@@ -3565,7 +3579,8 @@ namespace EasyDesktop
             DragEnter += (s, e) => { if (board.Editing && e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
             DragDrop += (s, e) => { if (board.Editing) foreach (var f in (string[])e.Data.GetData(DataFormats.FileDrop)) if (Addons.IsAddon(f)) { AddAddon(f); break; } else AddPath(f); };
             Tick();
-            Shown += (s, e) => { Monitors.Cover(this); board.FetchNews(); UsePicture(); Addons.Start(new AddonHost(this, board, () => picture)); };
+            Shown += (s, e) => { Monitors.Cover(this); board.FetchNews(); UsePicture(); Addons.Start(new AddonHost(this, board, () => picture));
+                new Thread(Updates.LoadAll) { IsBackground = true, Priority = ThreadPriority.Lowest }.Start(); };
             SetEditing(isNew);      // the first time there is something to set up; otherwise always locked
         }
 

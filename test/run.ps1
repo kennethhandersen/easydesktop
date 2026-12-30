@@ -74,10 +74,10 @@ $store.GetMethod('SetPin', $all).Invoke($null, @('1234'))
 dotnet run --project test\Test.csproj -- (Resolve-Path plain\EasyDesktop.dll).Path pin $store.GetField('Pin', $all).GetValue($null) (Resolve-Path Probe.dll).Path (Resolve-Path hello\HelloAddon.dll).Path "$env:WINDIR\System32\notepad.exe"
 
 # 1.22.0 updates itself to the new edition, and an earlier .NET 10 edition does the same. Only the addresses are changed.
-New-Item -ItemType Directory web | Out-Null
+New-Item -ItemType Directory feed | Out-Null
 $v = [regex]::Match((Get-Content EasyDesktop.cs -Raw), 'const string Version = "([0-9.]+)"').Groups[1].Value
-Copy-Item EasyDesktop.cs web; Copy-Item EasyDesktop-net10.zip "web\EasyDesktop-$v.zip"
-$server = Start-Process python '-m http.server 8097 --bind 127.0.0.1 --directory web' -PassThru -WindowStyle Hidden
+Copy-Item EasyDesktop.cs feed; Copy-Item EasyDesktop-net10.zip "feed\EasyDesktop-$v.zip"
+$server = Start-Process python '-m http.server 8097 --bind 127.0.0.1 --directory feed' -PassThru -WindowStyle Hidden
 function Local($text) {
     $text.Replace('https://raw.githubusercontent.com/kennethhandersen/easydesktop/main/', 'http://127.0.0.1:8097/').Replace('https://github.com/kennethhandersen/easydesktop/releases/download/v{0}/', 'http://127.0.0.1:8097/')
 }
@@ -91,10 +91,20 @@ dotnet publish src19\EasyDesktop.csproj -c Release -p:PublishSingleFile=true -o 
 foreach ($d in 'up122', 'up199') {
     $exe = (Resolve-Path "$d\EasyDesktop.exe").Path
     $before = (Get-Item $exe).VersionInfo.FileVersion
+    # A program that is open while a script updates it must carry on
+    $open = Start-Process $exe -PassThru
+    Start-Sleep 15
+    $open.Refresh(); "RESULT $d open, memory $([int]($open.WorkingSet64 / 1MB)) MB"
     $x = Start-Process $exe '--autoupdate' -Wait -PassThru
+    (New-Object -ComObject WScript.Shell).AppActivate($open.Id) | Out-Null
+    [Windows.Forms.SendKeys]::SendWait('^+t'); Start-Sleep 4
+    Shot "$d-open-after-update"
+    $open.Refresh(); "RESULT $d still open=$(-not $open.HasExited) responding=$($open.Responding)"
+    if (-not $open.HasExited) { Stop-Process $open -Force; Start-Sleep 2 }
     "RESULT $d $before -> $((Get-Item $exe).VersionInfo.FileVersion) exit $($x.ExitCode): $(Get-Content $d\autoupdate-log.txt | Select-Object -Last 1)"
     $x = Start-Process $exe '/test' -Wait -PassThru
     "RESULT $d starts afterwards, exit $($x.ExitCode)"
 }
 Stop-Process $server
+Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime', 'Application Error' } -MaxEvents 5 -ErrorAction SilentlyContinue | ForEach-Object { "EVENT " + $_.Message }
 exit 0
