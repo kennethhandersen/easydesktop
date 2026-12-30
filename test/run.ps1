@@ -175,11 +175,40 @@ foreach ($l in 'da', 'de', 'en') {
     Start-Sleep 2; Remove-Item $data -Recurse -Force; New-Item -ItemType Directory $data | Out-Null
     [IO.File]::WriteAllText("$data\settings.txt", "view.language=$l`r`n")
     $p = Start-Process $exe -PassThru; Start-Sleep 9
+    Shot "welcome-$l"; "RESULT welcome ${l}: in front: $([Mouse]::Front())"; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 2
     [Mouse]::Click(947, 52); Start-Sleep 3; Shot "first-$l"; "RESULT first lock ${l}: in front: $([Mouse]::Front())"
     [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('^+t'); Start-Sleep 3
     [Mouse]::Click(947, 52); Start-Sleep 3; "RESULT second lock ${l}: in front: $([Mouse]::Front())"
     [Windows.Forms.SendKeys]::SendWait('^+q'); Start-Sleep 3; $p.Refresh(); "RESULT ${l}: Ctrl+Shift+Q closed it=$($p.HasExited)"
     Stop-Process $p -Force -ErrorAction SilentlyContinue
 }
+# Several PCs: the first one makes the setup in a folder on a server, and another one connects to it
+function Keys($k, $wait = 2) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep $wait }
+function Fresh { Get-Process EasyDesktop -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2; Remove-Item $data -Recurse -Force; New-Item -ItemType Directory $data | Out-Null }
+$folder = 'C:\club'; $unc = '\\localhost\C$\club'
+Fresh; [IO.File]::WriteAllText("$data\settings.txt", "view.language=da`r`n")
+Start-Process $exe; Start-Sleep 9
+Keys '{TAB}{TAB}{ENTER}'; Keys $unc; Shot server-folder; "RESULT server: in front: $([Mouse]::Front())"
+Keys '{ENTER}' 14; Shot server-step1; "RESULT server, started again: in front: $([Mouse]::Front())"
+Keys '{ENTER}'; "RESULT server, look: in front: $([Mouse]::Front())"; Keys '{ESC}'
+Keys '{TAB}{ENTER}'; "RESULT server, step 3: in front: $([Mouse]::Front())"; Keys '{TAB}{ENTER}'; Shot server-step4; Keys '{ENTER}'
+Shot server-editing; [Mouse]::Click(947, 52); Start-Sleep 3; Shot server-saved; Keys '{ENTER}'
+"RESULT server: files: $((Get-ChildItem $folder).Name -join ', '), own files: $((Get-ChildItem $data).Name -join ', ')"
+"RESULT start with Windows: $((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -ErrorAction SilentlyContinue).EasyDesktop)"
+Add-Content "$folder\settings.txt" 'view.language=da'
+
+Fresh
+Start-Process $exe; Start-Sleep 9
+Keys '{TAB}{ENTER}'; Keys 'C:\nothing'; Keys '{ENTER}' 3; Shot client-wrong; Keys '^a'; Keys $unc; Keys '{ENTER}' 14
+"RESULT client: in front: $([Mouse]::Front()), folder: $(Get-Content $data\shared-folder.txt), copy: $((Get-ChildItem "$data\Shared copy" -File).Name -join ', ')"; Shot client
+[IO.File]::WriteAllLines("$folder\shortcuts.txt", @('# EasyDesktop', "web${t}Changed on the server${t}https://example.com", '# end'))
+Start-Sleep 55; Shot client-changed; "RESULT client shows a change by itself: $((Get-Content "$data\Shared copy\shortcuts.txt" -Raw) -match 'Changed on the server')"
+Get-Process EasyDesktop | Stop-Process -Force; Start-Sleep 2; Rename-Item $folder away
+Start-Process $exe; Start-Sleep 18; Shot client-offline; Keys '^+t'; "RESULT client without the server: in front: $([Mouse]::Front())"; Shot client-offline-menu; Keys '{ESC}'
+Rename-Item C:\away club; Start-Sleep 55; Keys '^+t' 3; Shot client-back; "RESULT client, the server is back: in front: $([Mouse]::Front())"
+Get-Process EasyDesktop | Stop-Process -Force; Start-Sleep 2; Rename-Item $folder away
+Start-Process $exe; Start-Sleep 18; Keys '^+t'; Keys '{TAB}{ENTER}'; Keys '{ENTER}' 12
+"RESULT client, stopped: shared-folder.txt=$(Test-Path $data\shared-folder.txt), running=$(@(Get-Process EasyDesktop -ErrorAction SilentlyContinue).Count), in front: $([Mouse]::Front())"
+Get-Process EasyDesktop -ErrorAction SilentlyContinue | Stop-Process -Force
 Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime', 'Application Error' } -MaxEvents 5 -ErrorAction SilentlyContinue | ForEach-Object { "EVENT " + $_.Message }
 exit 0

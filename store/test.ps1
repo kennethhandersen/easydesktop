@@ -85,6 +85,19 @@ public class Mouse {
     public static string Front() { var s = new System.Text.StringBuilder(200); GetWindowText(GetForegroundWindow(), s, 200); return s.ToString(); }
 }
 "@
+# Without the server, the shared folder can be given up in the program, which then starts again by itself inside the package
+[IO.File]::WriteAllText("$data\shared-folder.txt", 'C:\nothing')
+Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!EasyDesktop"
+Start-Sleep 18
+$before = (Get-Process EasyDesktop -ErrorAction SilentlyContinue).Id
+foreach ($k in '^+t', '{TAB}{ENTER}', '{ENTER}') { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep 3 }
+Start-Sleep 9
+Shot stopped
+$run = Get-Process EasyDesktop -ErrorAction SilentlyContinue
+Check 'the shared folder is given up' (-not (Test-Path "$data\shared-folder.txt"))
+Check 'starts again by itself' ($run -and $run.Id -ne $before -and $run.Path -like "$($p.InstallLocation)*")
+$run | Stop-Process -Force
+Start-Sleep 2
 Remove-Item "$data\shared-folder.txt" -ErrorAction SilentlyContinue
 Remove-Item HKCU:\Software\EasyDesktopTest -ErrorAction SilentlyContinue
 $tab = "`t"

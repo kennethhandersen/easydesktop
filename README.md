@@ -79,15 +79,17 @@ The **?** button in the editing view shows help and the version.
 
 ## Several PCs with the same setup
 
-A club, a school or a library can keep the shortcuts in one folder on a server, so a change is made only once. Start the program with the folder:
+A club, a school or a library can keep the shortcuts in one folder on a server, so a change is made only once.
 
-```
-EasyDesktop.exe --folder "\\server\share\easydesktop"
-```
+1. **On the first PC:** Start EasyDesktop and choose **Set up for several PCs**. Type the folder, for example `\\server\share\easydesktop`. A short guide helps with the look, the background and a PIN. Add the shortcuts and choose **Save and lock**, which saves to the server.
+2. **On the other PCs:** Start EasyDesktop, choose **Connect to a shared folder** and type the same folder.
 
-- The first time, the folder is empty and the editing view opens. **Save and lock** saves to the server. The other PCs show the change the next time the program starts, or with **Start over**.
+On a PC that is already in use, both are under **Shared folder** in the editing view. **Set up for several PCs** then copies what the PC has saved to the folder. The choice belongs to the Windows user.
+
+- The other PCs show a change by themselves within a minute, but never while somebody is editing or has a window from the program open.
 - Let ordinary users only read the folder, so only you can change it. A PIN helps too.
-- Every PC keeps a copy, which is used if the server cannot be reached. Nothing can be changed meanwhile.
+- Every PC keeps a copy, which is used if the server cannot be reached. Nothing can be changed meanwhile. The PC uses the server again by itself when it is back.
+- The folder can also be given when the program is started, for example from a script: `EasyDesktop.exe --folder "\\server\share\easydesktop"`. In the edition with the ZIP file, it then belongs to that shortcut and is not remembered.
 
 To update a PC from a script or a scheduled task, for example while the disk is unlocked for maintenance:
 
