@@ -220,7 +220,5 @@ standalone => standalone
 server => server
 client => client
 Open the editing view? => Bearbeitung öffnen?
-User and PC name: Yes => Benutzer und PC-Name: Ja
-User and PC name: No => Benutzer und PC-Name: Nein
 Make this PC the server => Diesen PC zum Server machen
 Make this PC a client => Diesen PC zum Client machen

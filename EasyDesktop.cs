@@ -1409,7 +1409,6 @@ namespace EasyDesktop
 
         public static int TileSize;         // 0 small, 1 medium, 2 large
         public static bool Dark, FullScreen;
-        public static bool ShowInfo = true;     // who is logged in and the name of the PC, at the bottom right
         public static string PictureFolder = "";    // a folder to make collages from, or the places around the world
         public static string OwnFolder = "";        // the user's own folder, remembered while the places are the background
         public static bool SwitchButton;            // a button in daily use that switches between the user's own pictures and the places
@@ -1515,7 +1514,6 @@ namespace EasyDesktop
             if (key == "topbar") TopBar = value != "0";
             if (key == "buttons") Buttons = value;
             if (key == "clock") ShowClock = value != "0";
-            if (key == "info") ShowInfo = value != "0";
             if (key == "monitor" && int.TryParse(value, out n)) Monitor = Math.Max(0, n);
             if (key == "monitor.black") BlackScreens = value == "1";
             if (key == "layout.screen")
@@ -1549,7 +1547,6 @@ namespace EasyDesktop
             if (!TopBar) lines.Add("topbar=0");
             if (!Screen.IsEmpty && (Moved || !TopBar)) lines.Add("layout.screen=" + Screen.Width + "x" + Screen.Height);
             if (!ShowClock) lines.Add("clock=0");
-            if (!ShowInfo) lines.Add("info=0");
             if (Buttons != DefaultButtons) lines.Add("buttons=" + Buttons);
             for (int i = 0; i < Blocks.Length; i++)
             {
@@ -1570,7 +1567,7 @@ namespace EasyDesktop
         {
             { "stoerrelse", "tile.size" }, { "moerk", "view.dark" }, { "fuldskaerm", "view.full" }, { "sprog", "view.language" }, { "mappe", "view.background" }
         };
-        static readonly string[] Known = { "tile.size", "view.dark", "view.full", "view.language", "view.background", "view.own", "view.switch", "covers", "accent", "topbar", "monitor", "monitor.black", "layout.screen", "clock", "info", "buttons", "tile.small", "tile.picture", "tile.column", "tile.at",
+        static readonly string[] Known = { "tile.size", "view.dark", "view.full", "view.language", "view.background", "view.own", "view.switch", "covers", "accent", "topbar", "monitor", "monitor.black", "layout.screen", "clock", "buttons", "tile.small", "tile.picture", "tile.column", "tile.at",
             "place.tiles", "place.list", "place.clock", "columns.tiles", "columns.list", "columns.clock" };
 
         // PIN for the editing view and for closing the program: "salt:checksum", empty = none. Kept in its own file, so it is not part of a backup.
@@ -1603,7 +1600,7 @@ namespace EasyDesktop
             lock (found) found.Clear();     // another PC may have renamed the shared folder
             Reach();
             TileSize = 1; Dark = false; FullScreen = true; Lang = ""; PictureFolder = OwnFolder = ""; SwitchButton = Switched = false; Covers = false; Accent = ""; Other.Clear(); asked.Clear();
-            ShowInfo = true; Monitor = 0; BlackScreens = false; Screen = Size.Empty; TopBar = ShowClock = true; Buttons = DefaultButtons; small.Clear(); wide.Clear(); column.Clear(); free.Clear(); Array.Clear(Place, 0, Place.Length); Array.Clear(Columns, 0, Columns.Length);
+            Monitor = 0; BlackScreens = false; Screen = Size.Empty; TopBar = ShowClock = true; Buttons = DefaultButtons; small.Clear(); wide.Clear(); column.Clear(); free.Clear(); Array.Clear(Place, 0, Place.Length); Array.Clear(Columns, 0, Columns.Length);
             try
             {
                 if (File.Exists(SettingsFile))
@@ -3757,7 +3754,7 @@ namespace EasyDesktop
         readonly FlowLayoutPanel tools;
         readonly Label clock, date, hint;
         bool updateReady;       // Windows has an update ready
-        readonly Btn overBtn, nextBtn, switchBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn, barBtn, tidyBtn, menuBtn, extraBtn, screenBtn, addBtn, shareBtn, infoBtn;
+        readonly Btn overBtn, nextBtn, switchBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn, barBtn, tidyBtn, menuBtn, extraBtn, screenBtn, addBtn, shareBtn;
         readonly InfoLine info;
         readonly Timer timer = new Timer { Interval = 1000 }, checkTimer = new Timer { Interval = 5000 }, newsTimer = new Timer { Interval = 10 * 60 * 1000 };
         bool allowClose;
@@ -3801,7 +3798,6 @@ namespace EasyDesktop
             sizeBtn = new Btn("", (s, e) => { Store.TileSize = (Store.TileSize + 1) % 3; ShowAll(); }).NoFocus();
             lookBtn = new Btn("", (s, e) => PickLook()).NoFocus();
             shareBtn = new Btn("", (s, e) => PickShared()).NoFocus();
-            infoBtn = new Btn("", (s, e) => { Store.ShowInfo = !Store.ShowInfo; ShowAll(); }).NoFocus();
             fullBtn = new Btn("", (s, e) => { Store.FullScreen = !Store.FullScreen; ShowAll(); }).NoFocus();
             autoBtn = new Btn("", (s, e) => ToggleAuto()).NoFocus();
             picBtn = new Btn(L.T("Background"), (s, e) => PickPicture()).NoFocus();
@@ -3828,7 +3824,7 @@ namespace EasyDesktop
             screenBtn = new Btn("", (s, e) => { using (var d = new ScreensDialog(Monitors.Number(this))) if (d.ShowDialog(this) == DialogResult.OK) ShowAll(); }).NoFocus();
             menuBtn = new Btn("", (s, e) => { menuDown = !menuDown; ShowAll(); }).NoFocus();
             tools = new BackFlow { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Ui.U(24), Ui.U(4), Ui.U(16), 0), Visible = false };
-            tools.Controls.AddRange(new Control[] { addBtn, menuBtn, sizeBtn, lookBtn, picBtn, langBtn, fullBtn, screenBtn, barBtn, infoBtn, extraBtn, tidyBtn, autoBtn, pinBtn, shareBtn, copyBtn, updateBtn, closeBtn });
+            tools.Controls.AddRange(new Control[] { addBtn, menuBtn, sizeBtn, lookBtn, picBtn, langBtn, fullBtn, screenBtn, barBtn, extraBtn, tidyBtn, autoBtn, pinBtn, shareBtn, copyBtn, updateBtn, closeBtn });
             tools.Controls.Add(hint = new Label
             {
                 BackColor = Color.Transparent, AutoSize = true, Font = new Font("Segoe UI", 11f), Margin = new Padding(Ui.U(6), Ui.U(12), 0, 0),
@@ -3840,7 +3836,7 @@ namespace EasyDesktop
             board.RemoveClicked += Remove;
             board.LayoutChanged += () => { tidyBtn.Visible = Laid; PlaceMenu(); FitBoard(); };
             board.Dragging += on => { if (Floating) { tools.Visible = !on; if (!Store.TopBar) top.Visible = !on; } };
-            Resize += (s, e) => PlaceMenu();
+            Resize += (s, e) => { PlaceMenu(); PlaceInfo(); };
 
             scroll = new BoardPanel { Dock = DockStyle.Fill };
             scroll.Controls.Add(board);
@@ -3848,7 +3844,7 @@ namespace EasyDesktop
             scroll.Scroll += (s, e) => board.Invalidate();
             board.LocationChanged += (s, e) => board.Invalidate();
 
-            Controls.Add(info = new InfoLine { Visible = false });     // before the others, because adding them already lays out the window
+            Controls.Add(info = new InfoLine());     // before the others, because adding them already lays out the window
             info.GearClicked += () => OpenEditing(true);
             Controls.Add(scroll);
             Controls.Add(tools);
@@ -3869,7 +3865,7 @@ namespace EasyDesktop
             DragDrop += (s, e) => { if (board.Editing) foreach (var f in (string[])e.Data.GetData(DataFormats.FileDrop)) AddPath(f); };
             Tick();
             if (WaitScreen.Wanted && !WaitScreen.IsDone) Load += (s, e) => new WaitScreen(this, () => picture).Show();
-            Shown += (s, e) => { Monitors.Cover(this); board.FetchNews(); UsePicture();
+            Shown += (s, e) => { PlaceInfo(); Monitors.Cover(this); board.FetchNews(); UsePicture();
                 new Thread(Updates.LoadAll) { IsBackground = true, Priority = ThreadPriority.Lowest }.Start();
                 if (isNew && !WaitScreen.Wanted) BeginInvoke((MethodInvoker)delegate { if (Store.Shared == null) Welcome(); else Guide(); }); };
             if (Store.Shared != null)
@@ -3907,10 +3903,12 @@ namespace EasyDesktop
 
         void PlaceInfo()
         {
-            info.Visible = Store.ShowInfo && !board.Editing;
-            if (!info.Visible) return;
-            info.Set(Environment.UserName + "  \u00B7  " + Environment.MachineName + " (" + Store.Role + ")", Store.Shared == null || Store.IsServer);
-            info.Location = new Point(ClientSize.Width - info.Width - Ui.U(10) - (scroll.AutoScroll ? SystemInformation.VerticalScrollBarWidth : 0), ClientSize.Height - info.Height - Ui.U(10));
+            if (WindowState == FormWindowState.Minimized) return;
+            // Always there, but while editing there is no need for the gear, and the menu can be at the bottom
+            info.Set(Environment.UserName + "  \u00B7  " + Environment.MachineName + " (" + Store.Role + ")", !board.Editing && (Store.Shared == null || Store.IsServer));
+            int bottom = ClientSize.Height;
+            if (Floating && menuDown) bottom -= tools.Height + (Store.TopBar ? 0 : top.Height);
+            info.Location = new Point(ClientSize.Width - info.Width - Ui.U(10) - (scroll.AutoScroll ? SystemInformation.VerticalScrollBarWidth : 0), bottom - info.Height - Ui.U(10));
             info.BringToFront();
             info.Invalidate();
         }
@@ -4187,7 +4185,6 @@ namespace EasyDesktop
             ShowUpdate();
             closeBtn.Text = L.T("Close program");
             langBtn.Text = L.T("Language: {0}", L.Name);
-            infoBtn.Text = L.T(Store.ShowInfo ? "User and PC name: Yes" : "User and PC name: No");
             barBtn.Text = L.T(Store.TopBar ? "Top bar: Yes" : "Top bar: No");
             tidyBtn.Text = L.T("Standard layout");
             tidyBtn.Visible = Laid;

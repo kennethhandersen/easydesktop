@@ -39,3 +39,8 @@ client, stopped: shared-folder\.txt=False, running=1
 updater: started, in front: Talk window
 updater: behind, in front: EasyDesktop
 updater: clicked again, in front: Talk window
+info on the server: \(server\)
+info on the client: \(client\)
+info alone: \(standalone\)
+info alone, own layout: \(standalone\)
+info alone, editing: \(standalone\)

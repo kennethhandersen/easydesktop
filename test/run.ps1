@@ -101,6 +101,13 @@ public class Mouse {
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
     public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(200); mouse_event(2, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
+    delegate bool EnumProc(IntPtr h, IntPtr l);
+    [StructLayout(LayoutKind.Sequential)] struct Box { public int L, T, R, B; }
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc f, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Box b);
+    // The line at the bottom right of the window in front, if it can be seen
+    public static string Info() { string found = "nothing"; EnumChildWindows(GetForegroundWindow(), (h, l) => { var s = new System.Text.StringBuilder(300); GetWindowText(h, s, 300); Box b; GetWindowRect(h, out b); var t = s.ToString(); if (IsWindowVisible(h) && b.R - b.L > 60 && b.B - b.T > 10 && (t.EndsWith("(standalone)") || t.EndsWith("(server)") || t.EndsWith("(client)")) && t.Contains(Environment.MachineName)) found = t.Substring(t.LastIndexOf('(')); return true; }, IntPtr.Zero); return found; }
     public static string Front() { var s = new System.Text.StringBuilder(200); GetWindowText(GetForegroundWindow(), s, 200); return s.ToString(); }
 }
 "@
@@ -178,7 +185,7 @@ Keys '{ENTER}' 14; Shot server-step1; "RESULT server, started again: in front: $
 Keys '{ENTER}'; "RESULT server, look: in front: $([Mouse]::Front())"; Keys '{ESC}'
 Keys '{TAB}{ENTER}'; "RESULT server, step 3: in front: $([Mouse]::Front())"; Keys '{TAB}{ENTER}'; Shot server-step4; Keys '{ENTER}'
 Shot server-editing; [Mouse]::Click(947, 52); Start-Sleep 3; Shot server-saved; Keys '{ENTER}'
-Shot server-daily; "RESULT server: remembered: $((Get-Content $data\shared-folder.txt) -join '+')"
+Shot server-daily; "RESULT info on the server: $([Mouse]::Info())"; "RESULT server: remembered: $((Get-Content $data\shared-folder.txt) -join '+')"
 "RESULT server: files: $((Get-ChildItem $folder).Name -join ', '), own files: $((Get-ChildItem $data).Name -join ', ')"
 "RESULT start with Windows: $((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -ErrorAction SilentlyContinue).EasyDesktop)"
 Add-Content "$folder\settings.txt" 'view.language=da'
@@ -186,7 +193,7 @@ Add-Content "$folder\settings.txt" 'view.language=da'
 Fresh
 Start-Process $exe; Start-Sleep 9
 Keys '{TAB}{ENTER}'; Keys 'C:\nothing'; Keys '{ENTER}' 3; Shot client-wrong; Keys '^a'; Keys $unc; Keys '{ENTER}' 14
-"RESULT client: in front: $([Mouse]::Front()), folder: $((Get-Content $data\shared-folder.txt) -join '+'), copy: $((Get-ChildItem "$data\Shared copy" -File).Name -join ', ')"; Shot client
+"RESULT client: in front: $([Mouse]::Front()), folder: $((Get-Content $data\shared-folder.txt) -join '+'), copy: $((Get-ChildItem "$data\Shared copy" -File).Name -join ', ')"; "RESULT info on the client: $([Mouse]::Info())"; Shot client
 [IO.File]::WriteAllLines("$folder\shortcuts.txt", @('# EasyDesktop', "web${t}Changed on the server${t}https://example.com", '# end'))
 Start-Sleep 55; Shot client-changed; "RESULT client shows a change by itself: $((Get-Content "$data\Shared copy\shortcuts.txt" -Raw) -match 'Changed on the server')"
 Get-Process EasyDesktop | Stop-Process -Force; Start-Sleep 2; Rename-Item $folder away
@@ -203,8 +210,11 @@ $talk = "$pwd\Talk App"; New-Item -ItemType Directory "$talk\app-1.0" -Force | O
 & $csc /nologo /target:winexe "/out:$talk\Update.exe" U.cs; & $csc /nologo /target:winexe "/out:$talk\app-1.0\Talk.exe" T.cs
 $l = (New-Object -ComObject WScript.Shell).CreateShortcut("$talk\Talk.lnk"); $l.TargetPath = "$talk\Update.exe"; $l.Arguments = '--processStart Talk.exe'; $l.Save()
 Fresh
-[IO.File]::WriteAllLines("$data\shortcuts.txt", @('# EasyDesktop', "file${t}Talk${t}$talk\Talk.lnk", '# end')); [IO.File]::WriteAllText("$data\settings.txt", "view.language=da`r`nview.full=1`r`n")
-$p = Start-Process $exe -PassThru; Start-Sleep 9; Shot standalone
+[IO.File]::WriteAllLines("$data\shortcuts.txt", @('# EasyDesktop', "file${t}Talk${t}$talk\Talk.lnk", '# end')); [IO.File]::WriteAllText("$data\settings.txt", "view.language=da`r`nview.full=1`r`ntopbar=0`r`n")
+$p = Start-Process $exe -PassThru; Start-Sleep 9; Shot standalone-own; "RESULT info alone, own layout: $([Mouse]::Info())"
+Keys '^+t' 3; "RESULT info alone, editing: $([Mouse]::Info())"; Shot standalone-editing
+Stop-Process $p -Force; Start-Sleep 2; [IO.File]::WriteAllText("$data\settings.txt", "view.language=da`r`nview.full=1`r`n")
+$p = Start-Process $exe -PassThru; Start-Sleep 9; Shot standalone; "RESULT info alone: $([Mouse]::Info())"
 [Mouse]::Click(512, 243); Start-Sleep 14; "RESULT updater: started, in front: $([Mouse]::Front())"
 (New-Object -ComObject WScript.Shell).AppActivate($p.Id) | Out-Null; Start-Sleep 2; "RESULT updater: behind, in front: $([Mouse]::Front())"
 [Mouse]::Click(512, 190); Start-Sleep 5; "RESULT updater: clicked again, in front: $([Mouse]::Front())"
