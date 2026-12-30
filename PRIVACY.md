@@ -1,6 +1,6 @@
 # Privacy policy for EasyDesktop
 
-Last changed: 29 December 2026
+Last changed: 30 December 2026
 
 EasyDesktop collects nothing about you or your use of it. There is no account, no advertising and no statistics, and the developer receives no information from the program.
 
@@ -17,10 +17,6 @@ Your shortcuts, settings, pictures and an optional PIN are saved only on your ow
 - **New versions** are looked up at GitHub. The edition from Microsoft Store does not do this, because the Store looks after updates.
 
 As with any website, these services can see your IP address. Their own privacy policies apply. The websites and programs you open from a tile are not part of EasyDesktop.
-
-## Add-ons
-
-An add-on you install yourself is made by others and can do more than described here. Ask the one who made it.
 
 ## Questions
 

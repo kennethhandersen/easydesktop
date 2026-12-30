@@ -37,4 +37,10 @@ jobs:
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./test/run.ps1
+        run: |
+          ./test/run.ps1 | Tee-Object -FilePath results.txt
+          # Every line in expected.txt must be found in the results
+          $results = Get-Content results.txt | Where-Object { $_ -like 'RESULT *' }
+          $missing = @(Get-Content test/expected.txt | Where-Object { $_ -and $_ -notlike '#*' } | Where-Object { $e = $_; -not ($results | Where-Object { $_ -match $e }) })
+          $missing | ForEach-Object { "MISSING $_" }
+          if ($missing.Count) { throw "$($missing.Count) results are not as expected" }

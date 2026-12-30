@@ -9,8 +9,6 @@
 //   --folder "\\server\share\easydesktop"   shortcuts and settings are read from this folder, so several PCs can share them
 //   --wait                                  shows a waiting screen until a start-up script is done (see WaitScreen)
 //   --autoupdate                            installs the newest version and closes again, without opening. For scripts (see Updates.Auto)
-//
-// Add-ons: .dll files in the folder "addons" next to the program can add more without changing this file (see Addon).
 
 using System;
 using System.Collections.Generic;
@@ -69,7 +67,6 @@ namespace EasyDesktop
                     try { first = mutex.WaitOne(15000); } catch (AbandonedMutexException) { first = true; }
                 if (!first) { ShowRunning(); return; }
                 Updates.CleanUp();
-                Addons.CleanUp();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new MainForm());
@@ -1154,6 +1151,12 @@ namespace EasyDesktop
         // .NET lies inside EasyDesktop.exe and is read from there when a part is needed. When the file is replaced while the
         // program runs, for example by --autoupdate, parts that are not loaded yet would be read from the wrong file.
         // So everything the program uses is loaded beforehand.
+        // The new one waits until this one has closed
+        public static void Restart()
+        {
+            Process.Start(new ProcessStartInfo(Application.ExecutablePath, Restarted + Store.StartOptions) { UseShellExecute = false, WorkingDirectory = Application.StartupPath });
+        }
+
         public static void LoadAll()
         {
             var seen = new HashSet<string>();
@@ -1459,7 +1462,7 @@ namespace EasyDesktop
             return list;
         }
 
-        // The questions stay among the other lines, so an add-on can still read them, and earlier versions keep them
+        // The questions stay among the other lines, so earlier versions keep them
         static readonly HashSet<string> asked = new HashSet<string>();
         static void ReadAsk(List<Shortcut> list)
         {
@@ -1560,7 +1563,7 @@ namespace EasyDesktop
             return string.Concat(lines.Select(l => l + "\r\n"));
         }
 
-        // Lines that are not ours, for example from an add-on. They are kept when saving.
+        // Lines that are not ours, for example from a newer version. They are kept when saving.
         public static readonly List<string> Other = new List<string>();
         // Names from before 1.20
         static readonly Dictionary<string, string> OldKeys = new Dictionary<string, string>
@@ -3715,15 +3718,6 @@ namespace EasyDesktop
             return best;
         }
 
-        // An add-on opens the tile itself: "Opening..." is shown until it says that it is done
-        public void Busy(Shortcut s, bool on)
-        {
-            s.Opened = on ? DateTime.UtcNow.AddMinutes(2) : DateTime.UtcNow;
-            feedback.Start();
-            if (on) Front.Follow(FindForm()); else Front.Appeared = DateTime.UtcNow.AddMilliseconds(1);
-            Invalidate();
-        }
-
         Rectangle Area(int i) { return group == null ? Cell(i) : i < Shown.Count ? GroupCell(i) : CloseBtn(); }
 
         void Launch(Shortcut s)
@@ -3733,7 +3727,6 @@ namespace EasyDesktop
             if (IsOpening(s)) return;
             try
             {
-                if (Addons.Open(s)) return;
                 bool other = false;
                 if (s.Ask != null)
                     using (var d = new ChoiceDialog(s.Name, s.Ask[0], new[] { s.Ask[1], s.Ask[2], L.T("Cancel") }, new[] { "1", "2", "" }, true))
@@ -3764,7 +3757,7 @@ namespace EasyDesktop
         readonly FlowLayoutPanel tools;
         readonly Label clock, date, hint;
         bool updateReady;       // Windows has an update ready
-        readonly Btn overBtn, nextBtn, switchBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn, addonBtn, barBtn, tidyBtn, menuBtn, extraBtn, screenBtn, addBtn, shareBtn, infoBtn;
+        readonly Btn overBtn, nextBtn, switchBtn, offBtn, doneBtn, helpBtn, sizeBtn, lookBtn, fullBtn, autoBtn, pinBtn, picBtn, copyBtn, updateBtn, closeBtn, langBtn, barBtn, tidyBtn, menuBtn, extraBtn, screenBtn, addBtn, shareBtn, infoBtn;
         readonly InfoLine info;
         readonly Timer timer = new Timer { Interval = 1000 }, checkTimer = new Timer { Interval = 5000 }, newsTimer = new Timer { Interval = 10 * 60 * 1000 };
         bool allowClose;
@@ -3817,7 +3810,6 @@ namespace EasyDesktop
             updateBtn = new Btn(L.T("Get new version"), (s, e) => RunUpdate()).NoFocus();
             closeBtn = new Btn(L.T("Close program"), (s, e) => Quit()).NoFocus();
             langBtn = new Btn("", (s, e) => PickLanguage()).NoFocus();
-            addonBtn = new Btn(L.T("Add-ons"), (s, e) => PickAddon()).NoFocus();
             barBtn = new Btn("", (s, e) => { Store.TopBar = !Store.TopBar; ShowAll(); }).NoFocus();
             tidyBtn = new Btn("", (s, e) => { Array.Clear(Store.Place, 0, Store.Place.Length); Array.Clear(Store.Columns, 0, Store.Columns.Length); foreach (var i in Items) i.At = null; Store.Screen = Size.Empty; ShowAll(); }).NoFocus();
             extraBtn = new Btn("", (s, e) =>
@@ -3836,7 +3828,7 @@ namespace EasyDesktop
             screenBtn = new Btn("", (s, e) => { using (var d = new ScreensDialog(Monitors.Number(this))) if (d.ShowDialog(this) == DialogResult.OK) ShowAll(); }).NoFocus();
             menuBtn = new Btn("", (s, e) => { menuDown = !menuDown; ShowAll(); }).NoFocus();
             tools = new BackFlow { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Ui.U(24), Ui.U(4), Ui.U(16), 0), Visible = false };
-            tools.Controls.AddRange(new Control[] { addBtn, menuBtn, sizeBtn, lookBtn, picBtn, langBtn, fullBtn, screenBtn, barBtn, infoBtn, extraBtn, tidyBtn, autoBtn, pinBtn, shareBtn, copyBtn, addonBtn, updateBtn, closeBtn });
+            tools.Controls.AddRange(new Control[] { addBtn, menuBtn, sizeBtn, lookBtn, picBtn, langBtn, fullBtn, screenBtn, barBtn, infoBtn, extraBtn, tidyBtn, autoBtn, pinBtn, shareBtn, copyBtn, updateBtn, closeBtn });
             tools.Controls.Add(hint = new Label
             {
                 BackColor = Color.Transparent, AutoSize = true, Font = new Font("Segoe UI", 11f), Margin = new Padding(Ui.U(6), Ui.U(12), 0, 0),
@@ -3874,10 +3866,10 @@ namespace EasyDesktop
             checkTimer.Tick += (s, e) => { checkTimer.Interval = 6 * 60 * 60 * 1000; Updates.Check(this, ShowUpdate); };
             checkTimer.Start();     // shortly after start and then every six hours
             DragEnter += (s, e) => { if (board.Editing && e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
-            DragDrop += (s, e) => { if (board.Editing) foreach (var f in (string[])e.Data.GetData(DataFormats.FileDrop)) if (Addons.IsAddon(f)) { AddAddon(f); break; } else AddPath(f); };
+            DragDrop += (s, e) => { if (board.Editing) foreach (var f in (string[])e.Data.GetData(DataFormats.FileDrop)) AddPath(f); };
             Tick();
             if (WaitScreen.Wanted && !WaitScreen.IsDone) Load += (s, e) => new WaitScreen(this, () => picture).Show();
-            Shown += (s, e) => { Monitors.Cover(this); board.FetchNews(); UsePicture(); Addons.Start(new AddonHost(this, board, () => picture));
+            Shown += (s, e) => { Monitors.Cover(this); board.FetchNews(); UsePicture();
                 new Thread(Updates.LoadAll) { IsBackground = true, Priority = ThreadPriority.Lowest }.Start();
                 if (isNew && !WaitScreen.Wanted) BeginInvoke((MethodInvoker)delegate { if (Store.Shared == null) Welcome(); else Guide(); }); };
             if (Store.Shared != null)
@@ -3987,7 +3979,7 @@ namespace EasyDesktop
         // The program starts again, because everything is read from the new place
         void SwitchTo(string folder, bool server)
         {
-            try { Store.UseFolder(folder, server); Addons.Restart(); Quit(); }
+            try { Store.UseFolder(folder, server); Updates.Restart(); Quit(); }
             catch (Exception ex) { MessageBox.Show(this, L.T("It could not be changed.\n\n") + ex.Message, "EasyDesktop"); }
         }
 
@@ -4128,7 +4120,7 @@ namespace EasyDesktop
             if (zoom != Board.Zoom) { Board.Zoom = zoom; board.LoadIcons(); }
             menuBtn.Visible = addBtn.Visible = Floating;
             hint.Text = L.T(Floating ? "Drag \"Move\" to place a block. Drag an icon anywhere, or to the list to make it small." : "Drag a tile to move it. Ctrl+Shift+T opens this view again.")
-                + "  Version " + Program.Version + Addons.Names;
+                + "  Version " + Program.Version;
             Ui.Menu.Clear();
             tools.Dock = Floating && menuDown ? DockStyle.Bottom : DockStyle.Top;
             top.Dock = Floating && menuDown && !Store.TopBar ? DockStyle.Bottom : DockStyle.Top;
@@ -4191,7 +4183,6 @@ namespace EasyDesktop
             picBtn.Text = L.T("Background");
             nextBtn.Text = L.T(Store.Background == Spotlight.Choice ? "Next picture" : "Next pictures");
             copyBtn.Text = L.T("Backup");
-            addonBtn.Text = L.T("Add-ons");
             shareBtn.Text = L.T("Shared folder");
             ShowUpdate();
             closeBtn.Text = L.T("Close program");
@@ -4468,86 +4459,12 @@ namespace EasyDesktop
             catch (Exception ex) { MessageBox.Show(this, L.T("It did not work.") + "\n\n" + ex.Message, "EasyDesktop"); }
         }
 
-        void PickAddon()
-        {
-            var have = Addons.Files();
-            string what;
-            using (var d = new ChoiceDialog(L.T("Add-ons"), L.T("What would you like to do?"),
-                new[] { L.T("Add from a file"), L.T("Save a template for your own"), L.T("Read about add-ons") }.Concat(have.Select(f => L.T("Remove \"{0}\"", Path.GetFileNameWithoutExtension(f)))).Concat(new[] { L.T("Cancel") }).ToArray(),
-                new[] { "add", "template", "read" }.Concat(have).Concat(new[] { "" }).ToArray()))
-            {
-                if (d.ShowDialog(this) != DialogResult.OK || d.Choice == "") return;
-                what = d.Choice;
-            }
-            if (what == "template") { SaveTemplate(); return; }
-            if (what == "read")
-            {
-                try { Process.Start(new ProcessStartInfo("https://github.com/kennethhandersen/easydesktop#add-ons") { UseShellExecute = true }); }
-                catch (Exception ex) { MessageBox.Show(this, ex.Message, "EasyDesktop"); }
-                return;
-            }
-            if (what == "add")
-            {
-                using (var f = new OpenFileDialog { Title = L.T("Add from a file"), Filter = L.T("Add-ons") + "|*.zip;*.dll" })
-                    if (f.ShowDialog(this) == DialogResult.OK) AddAddon(f.FileName);
-                return;
-            }
-            if (MessageBox.Show(this, L.T("Remove \"{0}\"?\n\nThe program closes and opens again. Your shortcuts stay as they are.", Path.GetFileNameWithoutExtension(what)),
-                "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes || !Store.Save(Items)) return;
-            try { Addons.Remove(what); Addons.Restart(); Quit(); }
-            catch (Exception ex) { MessageBox.Show(this, L.T("It did not work.") + "\n\n" + ex.Message, "EasyDesktop"); }
-        }
-
-        // The example from GitHub with the name of the file, and the project file that builds it
-        void SaveTemplate()
-        {
-            using (var f = new SaveFileDialog { Title = L.T("Save a template for your own"), FileName = "MyAddon.cs", DefaultExt = "cs", Filter = "C#|*.cs" })
-                try
-                {
-                    if (f.ShowDialog(this) != DialogResult.OK) return;
-                    string name = Regex.Replace(Path.GetFileNameWithoutExtension(f.FileName), @"\W", "");
-                    if (name == "" || char.IsDigit(name[0]) || name == "Addon") name = "My" + name;
-                    string project = Path.Combine(Path.GetDirectoryName(f.FileName), name + ".csproj");
-                    if (File.Exists(project)) throw new IOException(Path.GetFileName(project) + ": " + L.T("The file already exists."));
-                    foreach (var file in new[] { "HelloAddon.cs", "HelloAddon.csproj" })
-                    {
-                        string text;
-                        using (var s = typeof(MainForm).Assembly.GetManifestResourceStream(file))
-                        using (var r = new StreamReader(s, Encoding.UTF8)) text = r.ReadToEnd();
-                        text = text.Replace("HelloAddon.cs\"", Path.GetFileName(f.FileName) + "\"").Replace("HelloAddon", name);
-                        File.WriteAllText(file.EndsWith("j") ? project : f.FileName, text.Replace("\r\n", "\n").Replace("\n", "\r\n"), new UTF8Encoding(true));
-                    }
-                    MessageBox.Show(this, L.T("The template is saved. The first lines in it say how to build it."), "EasyDesktop");
-                }
-                catch (Exception ex) { MessageBox.Show(this, L.T("It did not work.") + "\n\n" + ex.Message, "EasyDesktop"); }
-        }
-
         // Tiles that ask first can run a command, so a file from others must not bring one along unnoticed
         bool CommandsOk(string file)
         {
             var all = Store.CommandsIn(file);
             return all.Length == 0 || MessageBox.Show(this, L.T("Some of the tiles in the file can run a command on this PC:\n\n{0}\n\nKeep the commands? Say yes only if you know them.", string.Join("\n", all)),
                 "EasyDesktop", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
-        }
-
-        void AddAddon(string file)
-        {
-            try
-            {
-                if (!Addons.IsAddon(file)) { MessageBox.Show(this, L.T("The file is not an add-on for EasyDesktop."), "EasyDesktop"); return; }
-                if (MessageBox.Show(this, L.T("Add \"{0}\"?\n\nAn add-on is a program and can do everything you can do on the PC. Say yes only if you trust the one who made it.\n\nThe program closes and opens again.",
-                    Path.GetFileNameWithoutExtension(file)), "EasyDesktop", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-                bool setup = Addons.HasSetup(file) && MessageBox.Show(this,
-                    L.T("The add-on comes with its own shortcuts and background. Use them instead of yours?\n\nTake a backup first if you want to keep your own background."),
-                    "EasyDesktop", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
-                bool commands = setup && CommandsOk(file);
-                if (!Store.Save(Items)) return;
-                Addons.Install(file);
-                if (setup) Store.Restore(file, commands);
-                Addons.Restart();
-                Quit();
-            }
-            catch (Exception ex) { MessageBox.Show(this, L.T("It did not work.") + "\n\n" + ex.Message, "EasyDesktop"); }
         }
 
         void PickCopy()
@@ -4723,194 +4640,6 @@ namespace EasyDesktop
                 "EasyDesktop", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
             Items.Remove(s);
             ShowAll();
-        }
-    }
-
-    // =====================================================================
-    //  Add-ons
-    // =====================================================================
-
-    // The base of an add-on: a public class in a .dll in the folder "addons" next to the program.
-    // Add-ons are written by others, so members here may be added but never changed or removed.
-    // See examples/HelloAddon.cs.
-    public abstract class Addon
-    {
-        public AddonHost Host { get; internal set; }
-
-        // Called once, when the main window is shown
-        public virtual void Start() { }
-
-        // Called when a tile is clicked. Return true if the add-on has dealt with it, and false to open it as usual.
-        public virtual bool Open(AddonTile tile) { return false; }
-    }
-
-    // A tile that has been clicked
-    public sealed class AddonTile
-    {
-        internal readonly Shortcut Item;
-        internal AddonTile(Shortcut s) { Item = s; }
-        public string Name { get { return Item.Name; } }
-        // web (website), app (Windows app), fil (file or program), mappe (folder) or mail. The old names, so existing add-ons still work.
-        public string Kind { get { return Item.Kind == "file" ? "fil" : Item.Kind == "folder" ? "mappe" : Item.Kind; } }
-        // The same in English: web, app, file, folder or mail
-        public string Type { get { return Item.Kind; } }
-        // The address, the id of the app, or the path of the file
-        public string Target { get { return Item.Kind == "file" ? Store.Near(Item.Target) : Item.Target; } }
-    }
-
-    // What an add-on can use from the program. Call it only from the window's thread.
-    public sealed class AddonHost
-    {
-        readonly MainForm form;
-        readonly Board board;
-        readonly Func<Image> picture;
-        internal AddonHost(MainForm f, Board b, Func<Image> p) { form = f; board = b; picture = p; }
-
-        public Form Window { get { return form; } }
-        // The background picture, or null. Do not dispose of it.
-        public Image Background { get { return picture(); } }
-        // da, de, en ...
-        public string Language { get { return L.Code; } }
-
-        // A line "name=value" in settings.txt, or an empty text
-        public string Setting(string name)
-        {
-            string line = Store.Other.FirstOrDefault(o => o.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase));
-            return line == null ? "" : line.Substring(name.Length + 1).Trim();
-        }
-
-        // Large buttons to choose between. Returns the number of the choice, or -1 for Cancel.
-        public int Choose(string title, string question, params string[] choices)
-        {
-            using (var d = new ChoiceDialog(title, question, choices.Concat(new[] { L.T("Cancel") }).ToArray(),
-                Enumerable.Range(0, choices.Length).Select(i => i.ToString()).Concat(new[] { "" }).ToArray(), true))
-                return d.ShowDialog(form) == DialogResult.OK && d.Choice != "" ? int.Parse(d.Choice) : -1;
-        }
-
-        // Asks for the PIN if there is one
-        public bool PinOk() { return form.PinOk(); }
-
-        // Shows "Opening..." on the tile until it is called with false
-        public void Busy(AddonTile tile, bool on) { board.Busy(tile.Item, on); }
-
-        // The look of the program
-        public Color CardColor { get { return Ui.Card; } }
-        public Color BackColor { get { return Ui.Bg; } }
-        public Color BorderColor { get { return Ui.Border; } }
-        public Color TextColor { get { return Ui.Txt; } }
-        public Color AccentColor { get { return Ui.Accent; } }
-        // Pixels that follow the scaling of the screen
-        public int Pixels(int px) { return Ui.U(px); }
-        // A box with round corners
-        public void Box(Graphics g, Rectangle r, Color fill) { Ui.Box(g, r, 18, fill, Ui.Border, 1); }
-    }
-
-    static class Addons
-    {
-        static readonly List<Addon> all = new List<Addon>();
-        public static string Names { get { return string.Concat(all.Select(a => a.GetType().Assembly).Distinct().Select(a => a.GetName()).Select(n => "  ·  " + n.Name + " " + n.Version.ToString(3))); } }
-
-        static readonly string Dir = Path.Combine(StoreApp.Is ? Store.Local : Application.StartupPath, "addons");
-
-        public static string[] Files()
-        {
-            try { return Directory.GetFiles(Dir, "*.dll").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray(); }
-            catch { return new string[0]; }
-        }
-
-        // An add-on is a .dll, or a package: a .zip with one or more in the folder "addons". A package can also hold
-        // the same files as a backup (shortcuts.txt, Icons ...), so shortcuts and background come with it.
-        static Dictionary<string, byte[]> Read(string file)
-        {
-            var found = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-            if (file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) found[Path.GetFileName(file)] = File.ReadAllBytes(file);
-            else if (file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-                using (var from = File.OpenRead(file))
-                using (var zip = new ZipArchive(from, ZipArchiveMode.Read))
-                    foreach (var e in zip.Entries)
-                    {
-                        var m = Regex.Match(e.FullName.Replace('\\', '/'), @"^addons/([^/:]+\.dll)$", RegexOptions.IgnoreCase);
-                        if (m.Success) using (var o = e.Open()) using (var to = new MemoryStream()) { o.CopyTo(to); found[m.Groups[1].Value] = to.ToArray(); }
-                    }
-            return found;
-        }
-
-        // Looks at what the file refers to without running anything in it
-        static bool UsesEasyDesktop(byte[] file)
-        {
-            using (var pe = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(file)))
-            {
-                var m = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);
-                return m.AssemblyReferences.Any(h => m.GetString(m.GetAssemblyReference(h).Name) == "EasyDesktop");
-            }
-        }
-
-        public static bool IsAddon(string file)
-        {
-            try { return Read(file).Values.Any(UsesEasyDesktop); }
-            catch { return false; }
-        }
-
-        public static bool HasSetup(string file)
-        {
-            if (!file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return false;
-            using (var from = File.OpenRead(file)) using (var zip = new ZipArchive(from, ZipArchiveMode.Read)) return zip.GetEntry("shortcuts.txt") != null || zip.GetEntry("genveje.txt") != null;
-        }
-
-        public static void Install(string file)
-        {
-            Directory.CreateDirectory(Dir);
-            foreach (var f in Read(file))
-            {
-                string to = Path.Combine(Dir, f.Key);
-                if (File.Exists(to)) Remove(to);
-                File.WriteAllBytes(to, f.Value);
-            }
-        }
-
-        // An add-on in use can be renamed but not deleted. The rest is cleaned up at the next start.
-        public static void Remove(string file)
-        {
-            File.Move(file, file + "." + Guid.NewGuid().ToString("N") + ".old");
-        }
-
-        public static void CleanUp()
-        {
-            try { foreach (var f in Directory.GetFiles(Dir, "*.old")) File.Delete(f); } catch { }
-        }
-
-        // The new one waits until this one has closed
-        public static void Restart()
-        {
-            Process.Start(new ProcessStartInfo(Application.ExecutablePath, Updates.Restarted + Store.StartOptions) { UseShellExecute = false, WorkingDirectory = Application.StartupPath });
-        }
-
-        // Only from the program's own folder, never from the shared one
-        public static void Start(AddonHost host)
-        {
-            foreach (var file in Files())
-                try
-                {
-                    foreach (var t in Assembly.LoadFrom(file).GetExportedTypes().Where(t => !t.IsAbstract && typeof(Addon).IsAssignableFrom(t)))
-                    {
-                        var a = (Addon)Activator.CreateInstance(t);
-                        a.Host = host;
-                        a.Start();
-                        all.Add(a);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(host.Window, L.T("The add-on \"{0}\" could not be used. If it was downloaded, right-click the file, choose Properties and tick Unblock.", Path.GetFileName(file))
-                        + "\n\n" + ex.Message, "EasyDesktop");
-                }
-        }
-
-        public static bool Open(Shortcut s)
-        {
-            if (all.Count == 0) return false;
-            var tile = new AddonTile(s);
-            return all.Any(a => a.Open(tile));
         }
     }
 

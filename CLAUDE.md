@@ -6,7 +6,9 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 
 - **Nothing may be changed by accident.** Anything that changes something belongs in the editing view (Ctrl+Shift+T). Shortcuts and icons are saved only by "Save and lock".
 - `main` must always build: GitHub makes a release from it when the version is new, and users' PCs download that release.
-- The repo is public: no private pictures, names, addresses or keys.
+- Everything is in this one program. There are no add-ons (removed in 2.0.0), so what is needed is built in as something everybody can use.
+- Unknown lines in `settings.txt` are kept when saving.
+- The repo is public: no private pictures, names, addresses or keys, and nothing from a club (names, logos, games, accounts). That belongs in its shared folder.
 - **Everything in the repo is in English:** code, comments, file names, commit messages and documentation. Danish and German belong only in the translation files.
 
 ## Code
@@ -27,7 +29,7 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 - `.github/workflows/build.yml` builds the exe and makes a release when `Version` is new. Everyone runs that same exe, so Windows can get to know the file; there are no .bat files to build it locally. Every new unsigned version starts from scratch, so collect small changes in one release.
 - The program updates itself (`Updates.Install`) from `releases/download/v{version}/EasyDesktop-{version}.zip`. The name and the contents of the zip must not change.
 - PCs with a version before 1.14 cannot update by themselves to 2.0 or later. They must download the zip.
-- `.github/workflows/net10.yml` tries a new edition beside 1.22.0 on Windows, also the update and an add-on built for the old edition.
+- `.github/workflows/net10.yml` tries a new edition beside 1.22.0 on Windows, also the update. `test/expected.txt` says what it must find, so add a line there when something new is tested.
 - Write what is new in `CHANGELOG.md` under `## {version}`: 2-5 short lines for the people who use the program. GitHub shows them with the release, and the build fails without them.
 - The commit message starts with the version. Update `README.md` when something works differently.
 
@@ -37,7 +39,7 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 
 ## Data on the PC
 
-`%AppData%\EasyDesktop`: `shortcuts.txt` (type, name, target separated by tabs; a fourth field means that the line belongs to the group above it), `settings.txt` (settings), `pin.txt`, and the folders `Copies`, `Backgrounds`, `Icons`, `Shortcuts` (shortcut files), `Logos` and `Places` (Windows spotlight pictures; Microsoft's service is not documented and may change). Before 1.20 the files, the folders and the words in them had Danish names (`Store.OldNames`, `Store.OldKeys`, `Shortcut.English`). **They must still be readable**, because backups, packages and shared folders use them. Do not rename anything again. A backup is a zip with the same files and folders (without `pin.txt`, `Copies` and `Logos`).
+`%AppData%\EasyDesktop`: `shortcuts.txt` (type, name, target separated by tabs; a fourth field means that the line belongs to the group above it), `settings.txt` (settings), `pin.txt`, and the folders `Copies`, `Backgrounds`, `Icons`, `Shortcuts` (shortcut files), `Logos` and `Places` (Windows spotlight pictures; Microsoft's service is not documented and may change). Before 1.20 the files, the folders and the words in them had Danish names (`Store.OldNames`, `Store.OldKeys`, `Shortcut.English`). **They must still be readable**, because backups and shared folders use them. Do not rename anything again. A backup is a zip with the same files and folders (without `pin.txt`, `Copies` and `Logos`).
 
 ## Layout
 
@@ -55,7 +57,7 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 ## Edition for Microsoft Store (`store`)
 
 - The same `EasyDesktop.exe` in an MSIX package, built and tried by `.github/workflows/store.yml`. `StoreApp.Is` tells the program that it runs from the package. Without a package, everything must work exactly as before.
-- In the package, `Store.Local` is the package's `LocalState`, and add-ons lie there too, because the program's own folder is read-only. The Store updates the program, so everything in `Updates` is off, and `Power.TellWindowsUpdate` is never used, because the Store allows only documented ways.
+- In the package, `Store.Local` is the package's `LocalState`, because the program's own folder is read-only. The Store updates the program, so everything in `Updates` is off, and `Power.TellWindowsUpdate` is never used, because the Store allows only documented ways.
 - "Start with Windows" is Windows' `StartupTask`. It takes no options, so the shared folder is remembered in `shared-folder.txt`.
 - The name and publisher from Partner Center are in `store.yml` and must match exactly. A fork can use the repository variables `STORE_NAME`, `STORE_PUBLISHER` and `STORE_PUBLISHER_NAME`.
 
@@ -65,7 +67,7 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 - The folder can also be chosen in the program (`Welcome`, `PickShared`, `FolderDialog`). It is then in `shared-folder.txt` in `Store.Local`, and `--folder` wins over it (`Store.FromOptions`). `Guide` runs the first time in an empty shared folder.
 - The second line in `shared-folder.txt` is `server` on the PC where the setup was made (`Store.IsServer`). It only decides the word and the gear at the bottom right (`InfoLine`, `info=0` in `settings.txt` hides it).
 - `LookAtShared` compares `Store.Stamp` with `Store.Seen` and shows changes by itself, but never while somebody is in the middle of something. `Store.Reach` moves between the server and the copy every time the setup is loaded.
-- Without a shared folder, `covers`, `accent` and add-ons, everything must work exactly as in ordinary use.
+- Without a shared folder, `covers` and `accent`, everything must work exactly as in ordinary use.
 - A shared folder is renamed only when something is saved (`Store.Rename`), never just by starting.
 - If the folder cannot be reached, `Store.Offline` is true: `Shared copy` is shown and nothing can be saved.
 - The PCs may be reset at every restart (Deep Freeze), so nothing important may be kept only in `Store.Local`.
@@ -73,20 +75,9 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 ## Shared PCs
 
 - `--wait` (`WaitScreen`): the file `%TEMP%\club-status.txt` and its form (`40|text`, `done`) are used by scripts out there and must not change. The option is kept in "Start with Windows", but not when the program restarts itself.
-- `ask.<tile>=<question>|<button 1>|<button 2>|<command>` in `settings.txt` is `Shortcut.Ask`. The lines stay in `Store.Other` too, so add-ons can read them. Add-ons get the click first (`Addons.Open`), then the question comes.
-- A command can only be set in the editing view, and `CommandsOk` asks before a backup or a package brings one along.
+- `ask.<tile>=<question>|<button 1>|<button 2>|<command>` in `settings.txt` is `Shortcut.Ask`. The lines stay in `Store.Other` too, so older versions keep them.
+- A command can only be set in the editing view, and `CommandsOk` asks before a backup brings one along.
 - `Front.RaiseProgram` never raises browsers, explorer or programs started with options, except `Update.exe --processStart` (Discord and others).
-
-## Add-ons (`addons`)
-
-- `AddonTile.Kind` still gives the old names `fil` and `mappe`; `Type` gives them in English.
-- `Addon`, `AddonHost` and `AddonTile` are the only public types. Others build on them: **add members, but never change or remove any**.
-- What only some need (games, accounts, clubs) belongs in an add-on, not in this program. No game pictures or club logos in this repo.
-- Add-ons are loaded only from `addons` next to the program, never from the shared folder.
-- A package is a `.zip` with `addons/*.dll` and, if wanted, the same files as a backup. Others make them, so the form must not change. Nothing is installed without asking first.
-- Unknown lines in `settings.txt` belong to add-ons and are kept when saving.
-- `examples/HelloAddon.cs` and `.csproj` must always build. They are also inside the program as the template that users can save, and `SaveTemplate` replaces the name in them.
-- Every build puts `api/EasyDesktop.dll` in the repo folder (not in git): only the public types, for building add-ons. It is a file of its own under Releases, never in the zip.
 
 ## Web version (`web`)
 

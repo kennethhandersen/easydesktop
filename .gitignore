@@ -7,4 +7,3 @@ obj/
 out/
 node_modules/
 .wrangler/
-api/

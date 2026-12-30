@@ -26,11 +26,15 @@ A calm full-screen start page for Windows 11 with a few big shortcuts. You decid
 
 ## Install
 
+**From Microsoft Store:** [Get EasyDesktop](https://apps.microsoft.com/detail/9NK008GJWC0L). It is signed, and the Store looks after updates.
+
+**As a ZIP file:**
+
 1. Download the ZIP file from the [newest release](https://github.com/kennethhandersen/easydesktop/releases/latest). Right-click it, choose **Properties**, and tick **Unblock** if it is shown.
 2. Unpack it to a permanent folder, for example `C:\EasyDesktop`. Keep the `languages` folder next to the program.
 3. Start `EasyDesktop.exe`. The first time, it puts a shortcut on the desktop and opens in the editing view. Set up the tiles and choose **Save and lock**. Ctrl+Shift+T opens the editing view again, and Ctrl+Shift+Q closes the program. The program says so too, the first time.
 
-The program is not signed yet, so Windows may warn about it, and Smart App Control may stop it.
+The program in the ZIP file is not signed, so Windows may warn about it, and Smart App Control may stop it.
 
 ## Your own layout
 
@@ -121,20 +125,6 @@ ask.My game=Which account?|Shared account|My own account|own-account.ps1
 A file name without a path is looked up next to `settings.txt`, so the script can be in the shared folder. Everybody who can write there can change what the PCs run, so let the others only read it.
 
 Before 1.20 some files in the folder had Danish names. The first PC that saves with a newer version renames them, so update all the PCs first.
-
-## Add-ons
-
-You can build on EasyDesktop without changing it. An add-on is a `.dll` file in a folder called `addons` next to the program. Without one, the program runs as usual, and updates do not touch the folder.
-
-**To add one:** Open the editing view with Ctrl+Shift+T, choose **Add-ons → Add from a file**, or drag the file into the window. It is removed in the same place.
-
-**To make your own:** Choose **Add-ons → Save a template for your own**. You get a small working example, and the first lines in it say how to build it.
-
-**To share one:** Put it in your own repo on GitHub with the topic `easydesktop-addon`, so others can find it in the [list of add-ons](https://github.com/topics/easydesktop-addon). Nobody checks what is in that list, so look at the code before you use one. You can also just send the `.dll` file, or make a package: a `.zip` with the `.dll` in a folder called `addons`. If you put the files from a backup in the same `.zip`, your shortcuts, icons and background come with it.
-
-An add-on can react when a tile is clicked, ask a question, show its own windows and have its own settings in `settings.txt`. The template is [HelloAddon.cs](examples/HelloAddon.cs) with [HelloAddon.csproj](examples/HelloAddon.csproj). It is built with the free .NET 11 SDK and `EasyDesktop.dll` from [Releases](https://github.com/kennethhandersen/easydesktop/releases). Add-ons built for version 1.16 to 1.23 can still be used.
-
-An add-on is a program and can do everything you can do on the PC. Use only add-ons from someone you trust.
 
 ## Privacy
 

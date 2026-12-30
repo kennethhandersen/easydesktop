@@ -4,15 +4,11 @@ The newest version is first. The text for each version is also shown under [Rele
 
 ## 2.0.0
 
-- EasyDesktop now runs on .NET 11, which is packed into the program. Nothing has to be installed, but the file is bigger (about 50 MB). It needs a 64-bit Windows 10 or 11.
-- It looks and works as before, and your shortcuts, settings, PIN and add-ons still work.
-- At the bottom right you can see who is logged in, the name of the PC and if it is a server, a client or standalone. A gear opens the editing view, but not on a client. **User and PC name** in the editing view turns it off.
-- Programs with their own updater, such as Discord, come forward when they are already open.
-- On a new PC, the program tells how to open the editing view again and how to close it, the first time you choose **Save and lock**.
-- **Several PCs with the same setup:** a guide makes the setup in a folder on a server the first time the program starts, or later with **Shared folder** in the editing view. On the other PCs you only choose the folder. They keep a copy for when the server cannot be reached, and show changes by themselves.
+- **Several PCs with the same setup:** a guide puts the setup in a folder on a server, and the other PCs only choose the folder. They show changes by themselves and keep a copy for when the server cannot be reached.
 - **Shared PCs:** a tile can ask a question before it opens, with a second button that runs a script. `--wait` shows a waiting screen until a start-up script is done.
-- A tile for a program that is already open brings its window forward instead of starting it again.
-- **Add-ons** are now built with the .NET 11 SDK. The template comes with a project file, and `EasyDesktop.dll` below is only for building add-ons.
+- **Programs that are already open**, such as Discord, come forward instead of starting again. At the bottom right you can see the user and the PC, with a gear for the editing view.
+- EasyDesktop now runs on .NET 11, which is packed into the program (about 50 MB). It needs a 64-bit Windows 10 or 11. Your shortcuts, settings and PIN still work.
+- **Add-ons are no longer supported.** Files in the folder `addons` are not used any more.
 
 ## 1.23.0
 

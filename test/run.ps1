@@ -1,25 +1,11 @@
-# Used by .github/workflows/net10.yml: 1.22.0 and the new edition with the same data and an add-on built for 1.22.0
+# Used by .github/workflows/net10.yml: 1.22.0 and the new edition with the same data
 $ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 gh release download v1.22.0 -R kennethhandersen/easydesktop -p '*.zip' -D old
 Expand-Archive old\*.zip old
 Expand-Archive EasyDesktop-net10.zip new
 
-@'
-using EasyDesktop;
-public class Probe : Addon
-{
-    public override void Start() { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "probe.txt"), "started, ask=" + Host.Setting("ask")); }
-    public override bool Open(AddonTile tile) { return false; }
-}
-'@ | Set-Content Probe.cs
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-& $csc /nologo /target:library /reference:old\EasyDesktop\EasyDesktop.exe Probe.cs
-dotnet build examples\HelloAddon.csproj -c Release -o hello -p:EasyDesktopDll=..\api\EasyDesktop.dll | Select-Object -Last 3
-Get-ChildItem hello, api | Format-Table Name, Length
-foreach ($d in 'old', 'new') { New-Item -ItemType Directory $d\EasyDesktop\addons -Force | Out-Null; Copy-Item Probe.dll $d\EasyDesktop\addons }
-
-Copy-Item hello\HelloAddon.dll new\EasyDesktop\addons
 
 $data = "$env:APPDATA\EasyDesktop"
 New-Item -ItemType Directory $data -Force | Out-Null
@@ -41,7 +27,6 @@ function Shot($file) {
 }
 
 foreach ($d in 'old', 'new') {
-    Remove-Item "$env:TEMP\probe.txt" -ErrorAction SilentlyContinue
     [IO.File]::WriteAllLines("$data\shortcuts.txt", $rows)
     [IO.File]::WriteAllLines("$data\settings.txt", @('view.language=da', 'ask=Mail', 'odd line'))
     $exe = (Resolve-Path $d\EasyDesktop\EasyDesktop.exe).Path
@@ -53,7 +38,7 @@ foreach ($d in 'old', 'new') {
     "RESULT $d window after $($w.ElapsedMilliseconds) ms, exited=$($p.HasExited)"
     Start-Sleep 12
     $p.Refresh()
-    "RESULT $d responding=$($p.Responding) memory=$([int]($p.WorkingSet64 / 1MB)) MB, add-on: $(Get-Content $env:TEMP\probe.txt -ErrorAction SilentlyContinue)"
+    "RESULT $d responding=$($p.Responding) memory=$([int]($p.WorkingSet64 / 1MB)) MB"
     Shot "$d-daily"
     (New-Object -ComObject WScript.Shell).AppActivate($p.Id) | Out-Null
     [Windows.Forms.SendKeys]::SendWait('^+t'); Start-Sleep 4
@@ -71,7 +56,7 @@ dotnet run --project test\Test.csproj -- (Resolve-Path plain\EasyDesktop.dll).Pa
 $all = [Reflection.BindingFlags]'Static,Public,NonPublic'
 $store = [Reflection.Assembly]::LoadFrom((Resolve-Path old\EasyDesktop\EasyDesktop.exe).Path).GetType('EasyDesktop.Store')
 $store.GetMethod('SetPin', $all).Invoke($null, @('1234'))
-dotnet run --project test\Test.csproj -- (Resolve-Path plain\EasyDesktop.dll).Path pin $store.GetField('Pin', $all).GetValue($null) (Resolve-Path Probe.dll).Path (Resolve-Path hello\HelloAddon.dll).Path "$env:WINDIR\System32\notepad.exe"
+dotnet run --project test\Test.csproj -- (Resolve-Path plain\EasyDesktop.dll).Path pin $store.GetField('Pin', $all).GetValue($null)
 
 # 1.22.0 updates itself to the new edition, and an earlier .NET 10 edition does the same. Only the addresses are changed.
 New-Item -ItemType Directory feed | Out-Null
@@ -128,7 +113,7 @@ $l = $sh.CreateShortcut("$pwd\Dummy.lnk"); $l.TargetPath = $dummy; $l.Save()
 Remove-Item "$env:TEMP\asked.txt" -ErrorAction SilentlyContinue
 [IO.File]::WriteAllLines("$data\shortcuts.txt", @('# EasyDesktop', "file${t}Program${t}$dummy", "file${t}Shortcut${t}$pwd\Dummy.lnk", "file${t}My game${t}$dummy", '# end'))
 $q = 'Which account? ' + [char]0xE6 + [char]0xF8 + [char]0xE5
-[IO.File]::WriteAllLines("$data\settings.txt", @('view.language=da', 'ask=Mail', 'odd line', "ask.My game=$q|Shared account|My own account|own-account.ps1", 'ask.Gone=a|b|c|d.ps1', 'ask.addon=own form'))
+[IO.File]::WriteAllLines("$data\settings.txt", @('view.language=da', 'ask=Mail', 'odd line', "ask.My game=$q|Shared account|My own account|own-account.ps1", 'ask.Gone=a|b|c|d.ps1', 'ask.other=own form'))
 $status = "$env:TEMP\club-status.txt"
 $exe = (Resolve-Path new\EasyDesktop\EasyDesktop.exe).Path
 $ansi = [Text.Encoding]::GetEncoding(1252)

@@ -45,7 +45,6 @@ static class Test
             a.GetType("EasyDesktop.Store").GetField("Pin", All).SetValue(null, args[2]);
             Try("PIN from 1.22.0 right", () => Call("Store", "IsPin", "1234"));
             Try("PIN from 1.22.0 wrong", () => Call("Store", "IsPin", "1235"));
-            foreach (var f in args.Skip(3)) Try("is add-on " + System.IO.Path.GetFileName(f), () => Call("Addons", "IsAddon", f));
             return;
         }
         Try("article en", () => Call("Spotlight", "Story", "Moraine Lake, Banff National Park, Canada", "en"));

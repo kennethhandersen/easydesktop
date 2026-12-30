@@ -1,0 +1,41 @@
+# What test/run.ps1 must find (regular expressions). Used by .github/workflows/net10.yml. What depends on other people's servers is not here.
+new /test exit 0
+new responding=True
+PIN from 1\.22\.0 right = True
+PIN from 1\.22\.0 wrong = False
+up122 still open=True responding=True
+up122 1\.22\.0\.0 -> \S+ exit 0
+up122 starts afterwards, exit 0
+up199 still open=True responding=True
+up199 1\.99\.0\.0 -> \S+ exit 0
+up199 starts afterwards, exit 0
+wait: still running=True
+wait: Ctrl\+Shift\+Q, program still running=True
+first click: 1 running, in front: Dummy window
+clicked again: 1 running, in front: Dummy window
+through a \.lnk: 1 running, in front: Dummy window
+ask, cancelled: script ran=False
+ask, button 2: target=.*Dummy\.exe
+ask, button 1: 1 running
+saved: odd line
+saved: ask\.My game=
+saved: ask\.other=own form
+RESULT still running=True
+welcome en: in front: Welcome to EasyDesktop
+first lock en: in front: The screen is now locked
+second lock en: in front: EasyDesktop
+da: Ctrl\+Shift\+Q closed it=True
+de: Ctrl\+Shift\+Q closed it=True
+en: Ctrl\+Shift\+Q closed it=True
+server, started again: in front: Step 1 of 4
+server, step 3: in front: Step 3 of 4
+server: remembered: .*club\+server
+server: files: .*settings\.txt, shortcuts\.txt
+start with Windows: .*EasyDesktop\.exe
+client: in front: EasyDesktop, folder: .*club, copy: settings\.txt, shortcuts\.txt
+client shows a change by itself: True
+client, the server is back: in front: EasyDesktop
+client, stopped: shared-folder\.txt=False, running=1
+updater: started, in front: Talk window
+updater: behind, in front: EasyDesktop
+updater: clicked again, in front: Talk window
