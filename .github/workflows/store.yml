@@ -4,7 +4,7 @@ name: Store package
 # the package is downloaded from the run and sent in through Partner Center, where Microsoft signs it.
 on:
   push:
-    branches: [store, net10, net11]
+    branches: ['**']
   workflow_dispatch:
 
 permissions:

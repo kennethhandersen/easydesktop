@@ -3,7 +3,7 @@ name: .NET test
 # Builds the new edition and tries it beside 1.22.0. Nothing is published.
 on:
   push:
-    branches: [net10, net11]
+    branches: ['**']
 
 permissions:
   contents: read
