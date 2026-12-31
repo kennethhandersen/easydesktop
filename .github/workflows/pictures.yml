@@ -1,0 +1,33 @@
+name: Pictures
+
+# Takes the pictures for the README and Microsoft Store of the real program. Nothing is published.
+on:
+  push:
+    branches: ['**']
+    paths: ['pictures/**', '.github/workflows/pictures.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shoot:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+      - name: Build with a made-up user, PC and time
+        shell: pwsh
+        run: |
+          $f = "$pwd\EasyDesktop.cs"
+          $s = [IO.File]::ReadAllText($f).Replace('Environment.UserName + ', '"Anna" + ').Replace('Environment.MachineName + ', '"PC-01" + ').Replace('string t = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture), d = DateTime.Now', 'string t = new DateTime(2027, 1, 8, 9, 41, 0).ToString("HH:mm", CultureInfo.InvariantCulture), d = new DateTime(2027, 1, 8)')
+          [IO.File]::WriteAllText($f, $s, [Text.UTF8Encoding]::new($true))
+          dotnet publish EasyDesktop.csproj -c Release -p:PublishSingleFile=true -o out
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item languages out -Recurse -Force
+      - name: Take the pictures
+        shell: powershell
+        run: ./pictures/shoot.ps1
