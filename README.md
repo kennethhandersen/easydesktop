@@ -2,11 +2,11 @@
 
 A calm full-screen start page for Windows 11 with a few big shortcuts. You decide what is on the screen, and it stays that way: every tile is locked in daily use, so nothing is moved or deleted by accident.
 
-![EasyDesktop in daily use](images/daily.png)
+![EasyDesktop in daily use](images/daily.jpg)
 
 | Favourites opened | Name of the place and read more | Editing view |
 |---|---|---|
-| ![Favourites opened](images/favourites.png) | ![Name of the place and read more](images/places.png) | ![Editing view](images/editing.png) |
+| ![Favourites opened](images/favourites.jpg) | ![Dark look with picture tiles](images/club.jpg) | ![Editing view](images/editing.jpg) |
 
 *The background, icons and headlines are examples made for these pictures.*
 
@@ -38,7 +38,7 @@ The program in the ZIP file is not signed, so Windows may warn about it, and Sma
 
 ## Your own layout
 
-![A layout with small shortcuts and picture tiles](images/layout.png)
+![A layout with small shortcuts and picture tiles](images/club.jpg)
 
 Everything is set in the editing view (Ctrl+Shift+T) and saved with **Save and lock**.
 
@@ -117,7 +117,11 @@ $p.ExitCode
 
 Let the script write a line at once when it starts, and always `done` at the end, also when something fails. The screen stays until then.
 
-**Ask before a tile opens.** In the editing view, choose **Edit** on a tile and then **Ask before it opens**. The tile then shows a question with two buttons: the first opens the tile as usual, the second runs a script or program with the target of the tile as its parameter. It is saved in `settings.txt`:
+**Ask before a tile opens.** In the editing view, choose **Edit** on a tile and then **Ask before it opens**. The tile then shows a question with two buttons: the first opens the tile as usual, the second runs a script or program with the target of the tile as its parameter.
+
+![A question before a tile opens](images/ask.jpg)
+
+It is saved in `settings.txt`:
 
 ```
 ask.My game=Which account?|Shared account|My own account|own-account.ps1

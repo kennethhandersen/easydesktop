@@ -37,7 +37,6 @@ function Fill($dir, $rows, $settings, $back) {
 function Open { Start-Process $exe; Start-Sleep 9 }
 
 $home1 = "web${t}Internet${t}https://example.com", "web${t}Mail${t}https://example.org", "web${t}Photos${t}https://example.com/p",
-    "group${t}Entertainment${t}", "web${t}Films${t}https://example.com/f${t}1", "web${t}Music${t}https://example.com/m${t}1", "web${t}Radio${t}https://example.com/r${t}1", "web${t}Calendar${t}https://example.com/c${t}1",
     "group${t}Favourites${t}", "web${t}News site${t}https://example.com/n${t}1", "web${t}My town${t}https://example.com/t${t}1", "web${t}Sport${t}https://example.com/s${t}1", "web${t}Weather${t}https://example.com/w${t}1", "web${t}Bank${t}https://example.com/b${t}1",
     "news${t}Town news${t}http://localhost:8123/feed.xml"
 $light = 'tile.size=1', 'view.full=1', 'view.language=en'
@@ -45,15 +44,15 @@ foreach ($c in 'Black', 'White') {
     $i = New-Object Drawing.Bitmap 1920, 1080; [Drawing.Graphics]::FromImage($i).Clear([Drawing.Color]::$c); $i.Save("$env:TEMP\$c.png")
     Clean; Fill $data $home1 $light "$env:TEMP\$c.png"; Open
     Shot "daily-$c"
-    # On black, the tiles are the only white fields near the bottom, so the fifth is easy to find
+    # On black, the tiles are the only white fields near the bottom, so the fourth is easy to find
     if ($c -eq 'Black') {
         $i = New-Object Drawing.Bitmap 1920, 1080; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $b.Size)
         $starts = @(); $ends = @(); $was = $false
         for ($x = 0; $x -lt 1700; $x++) { $on = $i.GetPixel($x, 1045).R -gt 200; if ($on -and -not $was) { $starts += $x }; if (-not $on -and $was) { $ends += $x }; $was = $on }
         $wide = @(for ($k = 0; $k -lt $ends.Count; $k++) { if ($ends[$k] - $starts[$k] -gt 100) { ($ends[$k] + $starts[$k]) / 2 } }); "TILES $wide"
-        $five = [int]$wide[4]
+        $fourth = [int]$wide[3]
     }
-    [Mouse]::Click($five, 980); Start-Sleep 2; Shot "favourites-$c"; Keys '{ESC}'
+    [Mouse]::Click($fourth, 980); Start-Sleep 2; Shot "favourites-$c"; Keys '{ESC}'
     Keys '^+t' 3; Shot "editing-$c"
     Clean; Fill $data $null $light "$env:TEMP\$c.png"; Open
     Shot "welcome-$c"
