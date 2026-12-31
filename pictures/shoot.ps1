@@ -40,12 +40,20 @@ $home1 = "web${t}Internet${t}https://example.com", "web${t}Mail${t}https://examp
     "group${t}Entertainment${t}", "web${t}Films${t}https://example.com/f${t}1", "web${t}Music${t}https://example.com/m${t}1", "web${t}Radio${t}https://example.com/r${t}1", "web${t}Calendar${t}https://example.com/c${t}1",
     "group${t}Favourites${t}", "web${t}News site${t}https://example.com/n${t}1", "web${t}My town${t}https://example.com/t${t}1", "web${t}Sport${t}https://example.com/s${t}1", "web${t}Weather${t}https://example.com/w${t}1", "web${t}Bank${t}https://example.com/b${t}1",
     "news${t}Town news${t}http://localhost:8123/feed.xml"
-$light = 'tile.size=2', 'view.full=1', 'view.language=en'
+$light = 'tile.size=1', 'view.full=1', 'view.language=en'
 foreach ($c in 'Black', 'White') {
     $i = New-Object Drawing.Bitmap 1920, 1080; [Drawing.Graphics]::FromImage($i).Clear([Drawing.Color]::$c); $i.Save("$env:TEMP\$c.png")
     Clean; Fill $data $home1 $light "$env:TEMP\$c.png"; Open
     Shot "daily-$c"
-    [Mouse]::Click(1015, 900); Start-Sleep 2; Shot "favourites-$c"; Keys '{ESC}'
+    # On black, the tiles are the only white fields near the bottom, so the fifth is easy to find
+    if ($c -eq 'Black') {
+        $i = New-Object Drawing.Bitmap 1920, 1080; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $b.Size)
+        $starts = @(); $ends = @(); $was = $false
+        for ($x = 0; $x -lt 1700; $x++) { $on = $i.GetPixel($x, 1045).R -gt 200; if ($on -and -not $was) { $starts += $x }; if (-not $on -and $was) { $ends += $x }; $was = $on }
+        $wide = @(for ($k = 0; $k -lt $ends.Count; $k++) { if ($ends[$k] - $starts[$k] -gt 100) { ($ends[$k] + $starts[$k]) / 2 } }); "TILES $wide"
+        $five = [int]$wide[4]
+    }
+    [Mouse]::Click($five, 980); Start-Sleep 2; Shot "favourites-$c"; Keys '{ESC}'
     Keys '^+t' 3; Shot "editing-$c"
     Clean; Fill $data $null $light "$env:TEMP\$c.png"; Open
     Shot "welcome-$c"
@@ -54,9 +62,9 @@ foreach ($c in 'Black', 'White') {
 
 $games = 'Star Drift', 'Neon City', 'Night Rally', 'Deep Blue', 'Mist Keep', 'Goal Rush'
 $rows = @($games | ForEach-Object { "web${t}$_${t}https://example.com/" + $_.Replace(' ', '') }) + @('Internet', 'Mail', 'Music', 'Radio' | ForEach-Object { "web${t}$_${t}https://example.org/$_" })
-$look = @('tile.size=2', 'view.dark=1', 'view.full=1', 'view.language=en', 'covers=1', 'accent=#38C6FF', 'topbar=0', 'layout.screen=1920x1080', 'place.tiles=0.93 0.5', 'place.list=0.06 0.62', 'place.clock=0.06 0.3', 'columns.tiles=3') +
+$look = @('tile.size=2', 'view.dark=1', 'view.full=1', 'view.language=en', 'covers=1', 'accent=#38C6FF', 'topbar=0', 'layout.screen=1920x1080', 'place.tiles=0.36 0.27', 'place.list=0.052 0.5', 'place.clock=0.052 0.27', 'columns.tiles=3') +
     @($games | ForEach-Object { "tile.picture=$_" }) + @('Internet', 'Mail', 'Music', 'Radio' | ForEach-Object { "tile.small=$_" }) + 'ask.Neon City=Which account would you like to use?|The club account|My own account|own-account.ps1'
 Clean; Fill $club $rows $look "$here\club.jpg"; [IO.File]::WriteAllText("$data\shared-folder.txt", "$club`r`nserver"); Open
 Shot club
-[Mouse]::Click(1300, 400); Start-Sleep 2; Shot ask
+[Mouse]::Click(1250, 430); Start-Sleep 2; Shot ask
 Get-Process EasyDesktop -ErrorAction SilentlyContinue | Stop-Process -Force; $server | Stop-Process -Force
