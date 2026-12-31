@@ -4,11 +4,11 @@ A calm full-screen start page for Windows 11 with a few big shortcuts. You decid
 
 ![EasyDesktop in daily use](images/daily.jpg)
 
-| Favourites opened | Name of the place and read more | Editing view |
+| Favourites opened | Several PCs with the same setup | Editing view |
 |---|---|---|
-| ![Favourites opened](images/favourites.jpg) | ![Dark look with picture tiles](images/club.jpg) | ![Editing view](images/editing.jpg) |
+| ![Favourites opened](images/favourites.jpg) | ![Several PCs with the same setup](images/server.jpg) | ![Editing view](images/editing.jpg) |
 
-*The background, icons and headlines are examples made for these pictures.*
+*Real pictures of the program. The icons, games and headlines are made up for them. Photo: [picjumbo](https://picjumbo.com/beautiful-fully-snow-covered-road-with-frozen-trees/).*
 
 - **Big tiles** for programs, websites, folders and files, with their real icons
 - **Locked by default**, and Alt+F4 does not close it

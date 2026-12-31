@@ -31,6 +31,8 @@ Full-screen start page for Windows 11 with big shortcuts, where nothing can be m
 - PCs with a version before 1.14 cannot update by themselves to 2.0 or later. They must download the zip.
 - `.github/workflows/net10.yml` tries a new edition beside 1.22.0 on Windows, also the update. `test/expected.txt` says what it must find, so add a line there when something new is tested.
 - Write what is new in `CHANGELOG.md` under `## {version}`: 2-5 short lines for the people who use the program. GitHub shows them with the release, and the build fails without them.
+- Changes come on a branch with a pull request, and Kenneth presses **Squash and merge** himself. Never push straight to `main`.
+- `pictures/shoot.ps1` takes the pictures in `images` of the real program (see `pictures/README.md`). Take them again when the look changes.
 - The commit message starts with the version. Update `README.md` when something works differently.
 
 ## Icon
